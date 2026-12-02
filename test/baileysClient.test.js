@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { DisconnectReason } from '@whiskeysockets/baileys';
-import { BaileysClient } from '../src/services/baileysClient.js';
+import { BaileysClient, isDirectChatJid } from '../src/services/baileysClient.js';
 
 function createFakeSocketFactory() {
   const calls = [];
@@ -137,5 +137,61 @@ test('BaileysClient melakukan restart cepat tanpa status putus saat restartRequi
 
   assert.equal(events.some(event => event.startsWith('disconnected')), false);
   assert.deepEqual(events, ['connecting', 'connecting', 'connecting', 'ready']);
+  await client.destroy();
+});
+
+test('isDirectChatJid mengenali JID private chat dan mengabaikan grup/status', () => {
+  assert.equal(isDirectChatJid('628123@s.whatsapp.net'), true);
+  assert.equal(isDirectChatJid('628123@c.us'), true);
+  assert.equal(isDirectChatJid('987654@lid'), true);
+  assert.equal(isDirectChatJid('120363@g.us'), false);
+  assert.equal(isDirectChatJid('status@broadcast'), false);
+});
+
+test('BaileysClient.isGroupMember mencocokkan PN/LID, memakai cache, dan mereset saat ada pembaruan grup', async () => {
+  const { makeSocket, sockets } = createFakeSocketFactory();
+  let metadataCalls = 0;
+  let currentParticipants = [
+    { id: '111222@lid', phoneNumber: '628111@s.whatsapp.net' },
+    { id: '628222@s.whatsapp.net' }
+  ];
+  const client = new BaileysClient('test', '.wa_auth', {
+    makeSocket,
+    fetchWaWebVersion: async () => ({ version: [2, 3000, 1056877668], isLatest: true }),
+    fetchBaileysVersion: async () => ({ version: [2, 3000, 1056491763], isLatest: true })
+  });
+  client.authState = { creds: {}, keys: {} };
+  client.saveCreds = () => {};
+
+  await client.connect();
+  sockets[0].groupMetadata = async () => {
+    metadataCalls += 1;
+    return { subject: 'Tim', participants: currentParticipants };
+  };
+  sockets[0].signalRepository = {
+    lidMapping: {
+      getPNForLID: async lid => (lid === '333444@lid' ? '628222@s.whatsapp.net' : null),
+      getLIDForPN: async () => null
+    }
+  };
+
+  assert.equal(await client.isGroupMember('120363@g.us', ['628111@s.whatsapp.net']), true);
+  assert.equal(await client.isGroupMember('120363@g.us', ['111222@lid']), true);
+  assert.equal(await client.isGroupMember('120363@g.us', ['333444@lid']), true);
+  assert.equal(await client.isGroupMember('120363@g.us', ['628999@s.whatsapp.net']), false);
+  assert.equal(metadataCalls, 1);
+
+  currentParticipants = [...currentParticipants, { id: '628999@s.whatsapp.net' }];
+  sockets[0].ev.emit('group-participants.update', { id: '120363@g.us' });
+  assert.equal(await client.isGroupMember('120363@g.us', ['628999@s.whatsapp.net']), true);
+  assert.equal(metadataCalls, 2);
+
+  const normalizedDm = client.normalizeMessage({
+    key: { id: 'DM1', remoteJid: '111222@lid', remoteJidAlt: '628111@s.whatsapp.net', fromMe: false },
+    pushName: 'Rani',
+    messageTimestamp: 123,
+    message: { conversation: 'Halo' }
+  });
+  assert.equal(normalizedDm.remoteJidAlt, '628111@s.whatsapp.net');
   await client.destroy();
 });

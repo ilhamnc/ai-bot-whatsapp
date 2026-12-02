@@ -482,6 +482,17 @@
         <input id="kunciGrupBot" type="checkbox">
         <span>Kunci grup target agar perintah <code>!idgrup</code> dari grup lain tidak menggantinya</span>
       </label>
+      <div class="shalat-head" style="margin:12px 0; padding:10px 12px; border:1px solid var(--garis); border-radius:10px; background:#0f1310">
+        <div>
+          <strong style="font-size:13.5px">Private Chat Anggota Grup Target</strong>
+          <p class="bantuan">Izinkan anggota grup target aktif mengirim DM langsung ke AiBot. Nomor lain diabaikan.</p>
+        </div>
+        <label class="switch">
+          <input id="privateChatAktif" type="checkbox" aria-label="Aktifkan private chat anggota grup target">
+          <span class="switch-track"></span>
+          <span id="privateChatStatus" class="switch-label">Nonaktif</span>
+        </label>
+      </div>
       <div class="daftar-tombol">
         <button id="simpanGrupBot" class="utama" type="button">Simpan Pilihan Grup</button>
         <button id="tambahGrupManual" type="button">Tambahkan ID Manual</button>
@@ -610,6 +621,7 @@
           <li>Tanya AI dengan <code>!ai pertanyaan</code>, mention <code>@AiBot</code>, atau ketik <code>bot, pertanyaan</code>.</li>
           <li>Balas/quote chat AiBot untuk melanjutkan diskusi tanpa perlu mention lagi.</li>
           <li>Kutip pesan anggota lain dan tag <code>@AiBot</code> agar bot merujuk pesan tersebut.</li>
+          <li>Private chat (DM): jika toggle aktif di <strong>Pengaturan → Grup Target</strong>, anggota grup target aktif dapat chat langsung ke bot.</li>
           <li>Perintah: <code>!status</code>, <code>!schedule</code>, <code>!model</code>, <code>!memori</code>, <code>!help</code>.</li>
         </ul>
       </section>
@@ -1306,6 +1318,9 @@
       }
       selector.value = groups.targetId;
       document.querySelector('#kunciGrupBot').checked = groups.locked;
+      const privateChatEnabled = groups.privateChatEnabled === true;
+      document.querySelector('#privateChatAktif').checked = privateChatEnabled;
+      document.querySelector('#privateChatStatus').textContent = privateChatEnabled ? 'Aktif' : 'Nonaktif';
     } catch (err) {
       settingsNotice(err.message, true);
     }
@@ -1494,13 +1509,34 @@
       settingsNotice(err.message, true);
     }
   });
+  document.querySelector('#privateChatAktif').addEventListener('change', async e => {
+    const enabled = e.target.checked;
+    document.querySelector('#privateChatStatus').textContent = enabled ? 'Aktif' : 'Nonaktif';
+    try {
+      const groups = await callApi('/api/settings/groups', {
+        method: 'PUT',
+        body: JSON.stringify({ privateChatEnabled: enabled })
+      });
+      const saved = groups.privateChatEnabled === true;
+      e.target.checked = saved;
+      document.querySelector('#privateChatStatus').textContent = saved ? 'Aktif' : 'Nonaktif';
+      settingsNotice(saved
+        ? 'Private chat diaktifkan khusus anggota grup target aktif.'
+        : 'Private chat anggota dinonaktifkan.');
+    } catch (err) {
+      e.target.checked = !enabled;
+      document.querySelector('#privateChatStatus').textContent = !enabled ? 'Aktif' : 'Nonaktif';
+      settingsNotice(err.message, true);
+    }
+  });
   document.querySelector('#simpanGrupBot').addEventListener('click', async () => {
     try {
       await callApi('/api/settings/groups', {
         method: 'PUT',
         body: JSON.stringify({
           targetId: document.querySelector('#pilihGrupBot').value,
-          locked: document.querySelector('#kunciGrupBot').checked
+          locked: document.querySelector('#kunciGrupBot').checked,
+          privateChatEnabled: document.querySelector('#privateChatAktif').checked
         })
       });
       settingsNotice('Grup target berhasil disimpan.');

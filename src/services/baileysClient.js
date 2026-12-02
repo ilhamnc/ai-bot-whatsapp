@@ -16,6 +16,61 @@ const fileQueues = new Map();
 const VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
 const VERSION_FETCH_TIMEOUT_MS = 8000;
 const OUTDATED_CLIENT_STATUS = 405;
+const GROUP_MEMBERS_CACHE_MS = 2 * 60 * 1000;
+
+function normalizeJid(value) {
+  if (typeof value !== 'string' || !value.includes('@')) return '';
+  try { return jidNormalizedUser(value.toLowerCase()); }
+  catch { return value.toLowerCase(); }
+}
+
+function normalizeParticipantJid(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  return normalizeJid(/^\d{5,}$/.test(raw) ? `${raw}@s.whatsapp.net` : raw);
+}
+
+export function isDirectChatJid(jid) {
+  const value = String(jid || '').toLowerCase();
+  return value.endsWith('@s.whatsapp.net') || value.endsWith('@c.us') || value.endsWith('@lid');
+}
+
+function sameWhatsAppIdentity(left, right) {
+  if (left === right) return true;
+  const [leftUser, leftServer] = left.split('@');
+  const [rightUser, rightServer] = right.split('@');
+  const phoneServers = new Set(['c.us', 's.whatsapp.net']);
+  return leftUser?.split(':')[0] === rightUser?.split(':')[0]
+    && phoneServers.has(leftServer) && phoneServers.has(rightServer);
+}
+
+async function resolveJidAliases(ids, mapping) {
+  if (!mapping || !ids.length) return [];
+  const resolved = await Promise.all(ids.map(async id => {
+    if (id.endsWith('@lid')) return mapping.getPNForLID(id);
+    if (id.endsWith('@s.whatsapp.net') || id.endsWith('@c.us')) return mapping.getLIDForPN(id);
+    return null;
+  }));
+  return resolved.map(normalizeJid).filter(Boolean);
+}
+
+async function hasMatchingIdentity(leftIds, rightIds, mapping, { resolveRight = false } = {}) {
+  if (!leftIds.length || !rightIds.length) return false;
+  if (leftIds.some(left => rightIds.some(right => sameWhatsAppIdentity(left, right)))) return true;
+  if (!mapping) return false;
+  try {
+    const [leftAliases, rightAliases] = await Promise.all([
+      resolveJidAliases(leftIds, mapping),
+      resolveRight ? resolveJidAliases(rightIds, mapping) : Promise.resolve([])
+    ]);
+    const allLeft = [...leftIds, ...leftAliases];
+    const allRight = [...rightIds, ...rightAliases];
+    return allLeft.some(left => allRight.some(right => sameWhatsAppIdentity(left, right)));
+  } catch {
+    // Pemetaan LID belum tentu tersedia sebelum WhatsApp menyinkronkannya.
+    return false;
+  }
+}
 
 function withFileLock(file, action) {
   const previous = fileQueues.get(file) || Promise.resolve();
@@ -138,6 +193,8 @@ export class BaileysClient extends EventEmitter {
     this.cachedVersion = null;
     this.cachedVersionAt = 0;
     this.versionFailures = 0;
+    this.groupMembersCache = new Map();
+    this.groupMembersCacheMs = options.groupMembersCacheMs ?? GROUP_MEMBERS_CACHE_MS;
     this.makeSocket = options.makeSocket || makeWASocket;
     this.fetchWaWebVersion = options.fetchWaWebVersion || fetchLatestWaWebVersion;
     this.fetchBaileysVersion = options.fetchBaileysVersion || fetchLatestBaileysVersion;
@@ -203,6 +260,16 @@ export class BaileysClient extends EventEmitter {
       try { previousSocket.end(new Error('Sesi WhatsApp digantikan koneksi baru.')); } catch { /* Koneksi lama sudah tertutup. */ }
     }
     socket.ev.on('creds.update', this.saveCreds);
+    socket.ev.on('group-participants.update', ({ id }) => {
+      if (this.destroyed || this.socket !== socket || !id) return;
+      this.groupMembersCache.delete(id);
+    });
+    socket.ev.on('groups.update', updates => {
+      if (this.destroyed || this.socket !== socket) return;
+      for (const group of updates || []) {
+        if (group?.id) this.groupMembersCache.delete(group.id);
+      }
+    });
     socket.ev.on('messages.upsert', ({ messages, type }) => {
       if (this.destroyed || this.socket !== socket || type !== 'notify') return;
       for (const raw of messages || []) {
@@ -268,6 +335,7 @@ export class BaileysClient extends EventEmitter {
     const message = {
       id: { _serialized: raw.key.id || '' },
       from,
+      remoteJidAlt: raw.key.remoteJidAlt || '',
       author: raw.key.participant || raw.participant || (raw.key.fromMe ? this.info?.wid?._serialized || from : from),
       authorAlt: raw.key.participantAlt || '',
       fromMe: raw.key.fromMe === true,
@@ -301,48 +369,39 @@ export class BaileysClient extends EventEmitter {
   // Cocokkan mention dengan identitas akun, termasuk pasangan nomor dan LID WhatsApp.
   async isOwnMention(mentionedIds = [], extraOwnIds = []) {
     const socket = this.socket;
-    const mapping = socket?.signalRepository?.lidMapping;
-    const normalize = value => {
-      if (typeof value !== 'string' || !value.includes('@')) return '';
-      try { return jidNormalizedUser(value.toLowerCase()); }
-      catch { return value.toLowerCase(); }
-    };
     const ownIds = [
       this.info?.wid?._serialized,
       socket?.user?.id,
       socket?.user?.lid,
       ...extraOwnIds
-    ].map(normalize).filter(Boolean);
-    const mentions = mentionedIds.map(normalize).filter(Boolean);
-    if (!ownIds.length || !mentions.length) return false;
+    ].map(normalizeJid).filter(Boolean);
+    const mentions = mentionedIds.map(normalizeJid).filter(Boolean);
+    return hasMatchingIdentity(ownIds, mentions, socket?.signalRepository?.lidMapping, { resolveRight: true });
+  }
 
-    const sameIdentity = (left, right) => {
-      if (left === right) return true;
-      const [leftUser, leftServer] = left.split('@');
-      const [rightUser, rightServer] = right.split('@');
-      const phoneServers = new Set(['c.us', 's.whatsapp.net']);
-      return leftUser?.split(':')[0] === rightUser?.split(':')[0]
-        && phoneServers.has(leftServer) && phoneServers.has(rightServer);
-    };
-    if (mentions.some(id => ownIds.some(ownId => sameIdentity(id, ownId)))) return true;
-    if (!mapping) return false;
+  async getGroupParticipantIds(groupId) {
+    const cached = this.groupMembersCache.get(groupId);
+    if (cached && (Date.now() - cached.fetchedAt) < this.groupMembersCacheMs) {
+      return cached.ids;
+    }
+    const metadata = await this.socket.groupMetadata(groupId);
+    const ids = [...new Set((metadata?.participants || [])
+      .flatMap(participant => [participant?.id, participant?.lid, participant?.phoneNumber])
+      .map(normalizeParticipantJid)
+      .filter(Boolean))];
+    this.groupMembersCache.set(groupId, { fetchedAt: Date.now(), ids });
+    return ids;
+  }
 
+  async isGroupMember(groupId, candidateIds = []) {
+    if (!this.socket || !groupId?.endsWith('@g.us')) return false;
+    const senderIds = [...new Set(candidateIds.map(normalizeParticipantJid).filter(Boolean))];
+    if (!senderIds.length) return false;
     try {
-      const aliases = await Promise.all(ownIds.map(async id => {
-        if (id.endsWith('@lid')) return mapping.getPNForLID(id);
-        if (id.endsWith('@s.whatsapp.net') || id.endsWith('@c.us')) return mapping.getLIDForPN(id);
-        return null;
-      }));
-      const mentionAliases = await Promise.all(mentions.map(async id => {
-        if (id.endsWith('@lid')) return mapping.getPNForLID(id);
-        if (id.endsWith('@s.whatsapp.net') || id.endsWith('@c.us')) return mapping.getLIDForPN(id);
-        return null;
-      }));
-      const allOwnIds = [...ownIds, ...aliases.map(normalize).filter(Boolean)];
-      return mentions.some((id, index) => allOwnIds.some(ownId => sameIdentity(id, ownId)
-        || (mentionAliases[index] && sameIdentity(normalize(mentionAliases[index]), ownId))));
-    } catch {
-      // Pemetaan LID belum tentu tersedia sebelum WhatsApp menyinkronkannya.
+      const participantIds = await this.getGroupParticipantIds(groupId);
+      return await hasMatchingIdentity(senderIds, participantIds, this.socket?.signalRepository?.lidMapping);
+    } catch (error) {
+      console.warn('Gagal memeriksa keanggotaan grup WhatsApp:', error?.message || error);
       return false;
     }
   }
@@ -378,6 +437,7 @@ export class BaileysClient extends EventEmitter {
     this.connectSequence += 1;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    this.groupMembersCache.clear();
     this.socket?.end(new Error('Sesi dihentikan oleh AiBot.'));
     this.socket = null;
   }
@@ -387,6 +447,7 @@ export class BaileysClient extends EventEmitter {
     this.connectSequence += 1;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
+    this.groupMembersCache.clear();
     try { await this.socket?.logout(); }
     finally { this.socket?.end(new Error('Akun dilepas dari AiBot.')); this.socket = null; }
   }

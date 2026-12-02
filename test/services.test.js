@@ -7,6 +7,7 @@ import {
   buildChatSystemPrompt, formatUserMessage, isGreetingOnly,
   questionNeedsGroupContext, getPrayerTimeRequest
 } from '../src/services/promptService.js';
+import { selectMemberContext } from '../src/models/memoryModel.js';
 import { getAiStyleSettings, AI_STYLE_PRESETS } from '../src/models/aiStyleModel.js';
 import { checkIsAdmin } from '../src/controllers/commandController.js';
 
@@ -120,4 +121,22 @@ test('commandController checkIsAdmin mencocokkan ID pengirim dengan BOT_ADMIN_ID
   process.env.BOT_ADMIN_IDS = '628111@s.whatsapp.net, 628222@c.us';
   assert.equal(checkIsAdmin(['628111@s.whatsapp.net']), true);
   assert.equal(checkIsAdmin(['628333@s.whatsapp.net']), false);
+});
+
+test('selectMemberContext dan buildChatSystemPrompt mendukung mode private chat', () => {
+  const turns = [
+    { role: 'user', text: '[ANGGOTA:abc] Rani: Halo' },
+    { role: 'model', text: 'Halo Rani!' }
+  ];
+  const dmCtx = selectMemberContext({ turns, summary: 'Topik DM' }, 'abc', 'lanjutkan dong', true, { isPrivateChat: true });
+  assert.equal(dmCtx.mode, 'dm');
+  assert.equal(dmCtx.turns.length, 2);
+  assert.equal(dmCtx.summary, 'Topik DM');
+
+  const greetingCtx = selectMemberContext({ turns: [], summary: '' }, 'abc', 'halo', false, { isPrivateChat: true });
+  assert.equal(greetingCtx.mode, 'sapaan');
+
+  const dmPrompt = buildChatSystemPrompt({ contextMode: 'dm', isPrivateChat: true, summary: 'Topik DM' });
+  assert.match(dmPrompt, /ATURAN PERCAKAPAN PRIBADI \(DM\)/);
+  assert.doesNotMatch(dmPrompt, /ATURAN KONTEKS ANGGOTA GRUP/);
 });

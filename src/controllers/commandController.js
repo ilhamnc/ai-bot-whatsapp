@@ -60,6 +60,10 @@ export async function handleBotCommand({ msg, body, client, getIsReady }) {
 
   // Perintah !idgrup untuk mencatat grup sebagai target
   if (lower === '!idgrup') {
+    if (!msg.from?.endsWith('@g.us')) {
+      await msg.reply('Perintah !idgrup hanya dapat digunakan di dalam grup WhatsApp.');
+      return true;
+    }
     let groupName = msg.from;
     try {
       const chat = await msg.getChat();

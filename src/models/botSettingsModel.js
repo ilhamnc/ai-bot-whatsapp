@@ -18,6 +18,7 @@ function initialSettings() {
       [legacyAccountId]: {
         targetId: TARGET_GROUP,
         locked: false,
+        privateChatEnabled: false,
         history: TARGET_GROUP ? [{ id: TARGET_GROUP, name: 'Grup awal', lastSeenAt: null }] : []
       }
     }
@@ -44,7 +45,7 @@ function saveSettings() {
 
 function groupSettingsFor(accountId = settings.activeAccountId) {
   if (!settings.groupsByAccount[accountId]) {
-    settings.groupsByAccount[accountId] = { targetId: '', locked: false, history: [] };
+    settings.groupsByAccount[accountId] = { targetId: '', locked: false, privateChatEnabled: false, history: [] };
   }
   return settings.groupsByAccount[accountId];
 }
@@ -104,9 +105,18 @@ export function getTargetGroup() {
   return groupSettingsFor().targetId || '';
 }
 
+export function isPrivateChatEnabled() {
+  return groupSettingsFor().privateChatEnabled === true;
+}
+
 export function getGroupSettings() {
   const group = groupSettingsFor();
-  return { targetId: group.targetId || '', locked: group.locked === true, history: [...(group.history || [])].map(item => ({ ...item })) };
+  return {
+    targetId: group.targetId || '',
+    locked: group.locked === true,
+    privateChatEnabled: group.privateChatEnabled === true,
+    history: [...(group.history || [])].map(item => ({ ...item }))
+  };
 }
 
 export function updateGroupName(groupId, groupName) {
@@ -139,14 +149,18 @@ export function registerGroupFromCommand(groupId, groupName = '') {
 
 export function updateGroupSettings(input) {
   const group = groupSettingsFor();
-  const targetId = String(input?.targetId || '').trim();
-  const locked = input?.locked === true;
+  const targetId = input?.targetId !== undefined ? String(input.targetId || '').trim() : (group.targetId || '');
+  const locked = input?.locked !== undefined ? input.locked === true : (group.locked === true);
+  const privateChatEnabled = input?.privateChatEnabled !== undefined
+    ? input.privateChatEnabled === true
+    : (group.privateChatEnabled === true);
   if (targetId && !(group.history || []).some(item => item.id === targetId)) {
     throw new Error('Pilih grup dari riwayat atau kirim !idgrup di grup tersebut.');
   }
   if (locked && !targetId) throw new Error('Pilih grup sebelum menguncinya.');
   group.targetId = targetId;
   group.locked = locked;
+  group.privateChatEnabled = privateChatEnabled;
   saveSettings();
   return getGroupSettings();
 }

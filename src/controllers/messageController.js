@@ -1,6 +1,6 @@
 // Controller utama: menerima pesan WhatsApp, mengoordinasikan perintah, dan memproses tanya jawab AI.
 import { AI_MODEL, AI_MODELS } from '../config.js';
-import { getTargetGroup } from '../models/botSettingsModel.js';
+import { getTargetGroup, isPrivateChatEnabled } from '../models/botSettingsModel.js';
 import { archiveWhatsAppMessage, getGroupChatSummary, getRelevantGroupHistory } from '../models/chatHistoryModel.js';
 import { getPrayerReminderSettings } from '../models/reminderModel.js';
 import {
@@ -22,6 +22,7 @@ import {
   buildChatSystemPrompt, formatUserMessage, getPrayerTimeRequest,
   PRAYER_NAMES, prayerTimezoneLabel
 } from '../services/promptService.js';
+import { isDirectChatJid } from '../services/baileysClient.js';
 import { handleBotCommand } from './commandController.js';
 
 async function handlePrayerTimeQuestion(msg, question, prayerTimeRequest, senderKey, senderLabel) {
@@ -150,40 +151,62 @@ export function registerMessageRoutes(client, getIsReady) {
     try {
       if (msg.fromMe || (!msg.body && !msg.hasImage)) return;
       const body = String(msg.body || '').trim();
+      const targetGroup = getTargetGroup();
+      const isTargetGroupChat = Boolean(targetGroup && msg.from === targetGroup);
+      const isPrivateChat = !msg.from?.endsWith('@g.us') && isDirectChatJid(msg.from);
+
+      // Untuk chat pribadi, pastikan fitur aktif dan pengirim merupakan anggota grup target aktif.
+      // Nomor yang tidak terdaftar di grup target diabaikan diam-diam sebelum perintah/AI diproses.
+      if (isPrivateChat) {
+        if (!isPrivateChatEnabled() || !targetGroup) return;
+        const isMember = await client.isGroupMember?.(
+          targetGroup,
+          [msg.from, msg.remoteJidAlt, msg.author, msg.authorAlt]
+        );
+        if (!isMember) return;
+      }
 
       // Periksa apakah pesan merupakan perintah bot (!help, !idgrup, !schedule, dll)
       const commandHandled = await handleBotCommand({ msg, body, client, getIsReady });
       if (commandHandled) return;
 
-      // Hanya proses percakapan AI jika pesan berada di grup tujuan yang aktif
-      const targetGroup = getTargetGroup();
-      if (!msg.from?.endsWith('@g.us') || !targetGroup || msg.from !== targetGroup) return;
-
-      // Deteksi sebutan bot dan kutipan pesan
-      const namedBotMention = hasBotNameMention(body);
-      const hasMentionMetadata = Array.isArray(msg.mentionedIds) && msg.mentionedIds.length > 0;
-      const extraMentionIds = [
-        ...(process.env.BOT_MENTION_IDS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean),
-        ...registeredMentionIds()
-      ];
-      const numericBotMention = hasMentionMetadata && hasOwnPhoneNumberMention(body, client, extraMentionIds);
-      const isMentioned = namedBotMention || numericBotMention || await isCalledWithMention(msg, body, client);
+      // Hanya proses percakapan AI jika pesan berada di grup target aktif atau private chat anggota grup target.
+      if (!isTargetGroupChat && !isPrivateChat) return;
 
       const quotedMessage = await getQuotedMessageDetails(msg);
       const isReplyToBot = Boolean(quotedMessage?.fromMe);
       const isReplyToMember = Boolean(quotedMessage && !quotedMessage.fromMe);
 
-      const isAiTrigger = /^!ai(?:\s|$)/i.test(body) || isMentioned || isReplyToBot;
-      if (!isAiTrigger) return;
+      let question = '';
+      if (isPrivateChat) {
+        question = /^!ai(?:\s|$)/i.test(body) ? body.slice(3).trim() : body;
+        if (!question && msg.hasImage) question = 'Tolong jelaskan gambar yang terlampir.';
+        if (!question) {
+          return msg.reply('Ketik pertanyaanmu atau kirim gambar untuk mulai mengobrol.');
+        }
+      } else {
+        // Deteksi sebutan bot dan kutipan pesan di grup
+        const namedBotMention = hasBotNameMention(body);
+        const hasMentionMetadata = Array.isArray(msg.mentionedIds) && msg.mentionedIds.length > 0;
+        const extraMentionIds = [
+          ...(process.env.BOT_MENTION_IDS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean),
+          ...registeredMentionIds()
+        ];
+        const numericBotMention = hasMentionMetadata && hasOwnPhoneNumberMention(body, client, extraMentionIds);
+        const isMentioned = namedBotMention || numericBotMention || await isCalledWithMention(msg, body, client);
 
-      let question = extractQuestionText(body);
-      if (!question && msg.hasImage) question = 'Tolong jelaskan gambar yang terlampir.';
-      if (isMentioned && !msg.hasImage && !/^!ai(?:\s|$)/i.test(body)
-        && shouldChimeIn(body, question)) {
-        return replyToBotCall(msg, client);
-      }
-      if (!question) {
-        return msg.reply('Coba sebut @AiBot lalu ketik pertanyaan, atau gunakan format !ai pertanyaan.');
+        const isAiTrigger = /^!ai(?:\s|$)/i.test(body) || isMentioned || isReplyToBot;
+        if (!isAiTrigger) return;
+
+        question = extractQuestionText(body);
+        if (!question && msg.hasImage) question = 'Tolong jelaskan gambar yang terlampir.';
+        if (isMentioned && !msg.hasImage && !/^!ai(?:\s|$)/i.test(body)
+          && shouldChimeIn(body, question)) {
+          return replyToBotCall(msg, client);
+        }
+        if (!question) {
+          return msg.reply('Coba sebut @AiBot lalu ketik pertanyaan, atau gunakan format !ai pertanyaan.');
+        }
       }
 
       const senderLabel = getSenderName(msg);
@@ -207,13 +230,13 @@ export function registerMessageRoutes(client, getIsReady) {
         try {
           const history = getGroupMemory(msg.from);
           const hasQuoted = Boolean(quotedMessage);
-          // Balasan ke AiBot juga perlu memuat percakapan grup aktual di sekitar kutipan.
-          const context = selectMemberContext(history, senderKey, question, hasQuoted);
+          // Balasan ke AiBot di grup juga perlu memuat percakapan grup aktual di sekitar kutipan.
+          const context = selectMemberContext(history, senderKey, question, hasQuoted, { isPrivateChat });
 
-          const archivedContext = context.mode === 'grup'
+          const archivedContext = !isPrivateChat && context.mode === 'grup'
             ? getRelevantGroupHistory(msg.from, question, msg.id?._serialized || '')
             : [];
-          const archivedSummary = context.mode === 'grup' ? getGroupChatSummary(msg.from) : '';
+          const archivedSummary = !isPrivateChat && context.mode === 'grup' ? getGroupChatSummary(msg.from) : '';
 
           const projectKnowledge = getProjectKnowledgeContext(question, context.turns);
           const userMessageText = formatUserMessage({
@@ -221,7 +244,8 @@ export function registerMessageRoutes(client, getIsReady) {
             senderLabel,
             question,
             quotedMessage,
-            projectKnowledge
+            projectKnowledge,
+            isPrivateChat
           });
 
           const userParts = [{ text: userMessageText }];
@@ -243,11 +267,12 @@ export function registerMessageRoutes(client, getIsReady) {
           const systemPrompt = buildChatSystemPrompt({
             styleInstruction: getAiStyleInstruction(),
             contextMode: context.mode,
+            isPrivateChat,
             isReplyToBot,
             isReplyToMember,
             summary: [
               archivedSummary && `Ringkasan obrolan grup (termasuk pesan antaranggota):\n${archivedSummary}`,
-              context.summary && `Ringkasan interaksi AiBot sebelumnya:\n${context.summary}`
+              context.summary && `${isPrivateChat ? 'Ringkasan percakapan pribadi sebelumnya' : 'Ringkasan interaksi AiBot sebelumnya'}:\n${context.summary}`
             ].filter(Boolean).join('\n\n')
           });
 

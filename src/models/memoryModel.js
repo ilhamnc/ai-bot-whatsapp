@@ -179,8 +179,14 @@ export function getSenderKey(msg) {
   return createHash('sha256').update(id).digest('hex').slice(0, 10);
 }
 
-export function selectMemberContext(history, senderKey, question, repliedMessage = false) {
+export function selectMemberContext(history, senderKey, question, repliedMessage = false, { isPrivateChat = false } = {}) {
   const allTurns = Array.isArray(history?.turns) ? history.turns : [];
+  if (isPrivateChat) {
+    if (!allTurns.length && !history?.summary && isGreetingOnly(question)) {
+      return { mode: 'sapaan', turns: [], summary: '' };
+    }
+    return { mode: 'dm', turns: allTurns.slice(-12), summary: history?.summary || '' };
+  }
   if (repliedMessage || questionNeedsGroupContext(question)) {
     // Untuk rujukan ke obrolan grup, controller memakai arsip chat aktual yang berurutan.
     // Jangan ikutkan giliran AI lama yang bisa berasal dari topik berbeda.
