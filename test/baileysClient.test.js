@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { DisconnectReason } from '@whiskeysockets/baileys';
 import { BaileysClient } from '../src/services/baileysClient.js';
+
+function createFakeSocketFactory() {
+  const calls = [];
+  const sockets = [];
+  const makeSocket = config => {
+    calls.push(config);
+    const ev = new EventEmitter();
+    const socket = { ev, user: null, ended: false, end: () => { socket.ended = true; } };
+    sockets.push(socket);
+    return socket;
+  };
+  return { makeSocket, calls, sockets };
+}
 
 test('pesan grup dan balasan ke bot dinormalisasi untuk controller', async () => {
   const client = new BaileysClient('test', '.wa_auth');
@@ -45,4 +60,82 @@ test('pengiriman @all dan reply diteruskan ke Baileys', async () => {
   assert.deepEqual(sentContent, { text: 'Halo @all', mentionAll: true });
   assert.deepEqual(sentOptions, { quoted });
   assert.equal(archived, 1);
+});
+
+test('BaileysClient memakai versi WA Web terbaru dan menyegarkannya saat 405', async () => {
+  const { makeSocket, calls, sockets } = createFakeSocketFactory();
+  let waFetchCount = 0;
+  let baileysFetchCount = 0;
+  const client = new BaileysClient('test', '.wa_auth', {
+    makeSocket,
+    reconnectDelayMs: 10,
+    fetchWaWebVersion: async () => {
+      waFetchCount += 1;
+      if (waFetchCount === 1) return { version: [2, 3000, 1043857760], isLatest: false };
+      return { version: [2, 3000, 1056877668], isLatest: true };
+    },
+    fetchBaileysVersion: async () => {
+      baileysFetchCount += 1;
+      return { version: [2, 3000, 1056491763], isLatest: true };
+    }
+  });
+  client.authState = { creds: {}, keys: {} };
+  client.saveCreds = () => {};
+
+  const events = [];
+  client.on('connecting', () => events.push('connecting'));
+  client.on('disconnected', reason => events.push(`disconnected:${reason}`));
+  client.on('qr', qr => events.push(`qr:${qr}`));
+
+  await client.connect();
+  assert.equal(waFetchCount, 1);
+  assert.equal(baileysFetchCount, 1);
+  assert.deepEqual(calls[0].version, [2, 3000, 1056491763]);
+
+  // Simulasikan penolakan versi 405 agar klien menyegarkan versi WA Web saat reconnect.
+  sockets[0].ev.emit('connection.update', {
+    connection: 'close',
+    lastDisconnect: { error: { output: { statusCode: 405 } } }
+  });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(waFetchCount, 2);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].version, [2, 3000, 1056877668]);
+
+  sockets[1].ev.emit('connection.update', { qr: 'qr-baru' });
+  assert.deepEqual(events, ['connecting', 'disconnected:405', 'connecting', 'qr:qr-baru']);
+  await client.destroy();
+});
+
+test('BaileysClient melakukan restart cepat tanpa status putus saat restartRequired (515)', async () => {
+  const { makeSocket, calls, sockets } = createFakeSocketFactory();
+  const client = new BaileysClient('test', '.wa_auth', {
+    makeSocket,
+    restartDelayMs: 10,
+    fetchWaWebVersion: async () => ({ version: [2, 3000, 1056877668], isLatest: true }),
+    fetchBaileysVersion: async () => ({ version: [2, 3000, 1056491763], isLatest: true })
+  });
+  client.authState = { creds: {}, keys: {} };
+  client.saveCreds = () => {};
+
+  const events = [];
+  client.on('connecting', () => events.push('connecting'));
+  client.on('disconnected', reason => events.push(`disconnected:${reason}`));
+  client.on('ready', () => events.push('ready'));
+
+  await client.connect();
+  sockets[0].ev.emit('connection.update', {
+    connection: 'close',
+    lastDisconnect: { error: { output: { statusCode: DisconnectReason.restartRequired } } }
+  });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(calls.length, 2);
+  sockets[1].user = { id: '628123:1@s.whatsapp.net' };
+  sockets[1].ev.emit('connection.update', { connection: 'open' });
+
+  assert.equal(events.some(event => event.startsWith('disconnected')), false);
+  assert.deepEqual(events, ['connecting', 'connecting', 'connecting', 'ready']);
+  await client.destroy();
 });

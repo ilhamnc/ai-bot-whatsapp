@@ -61,23 +61,37 @@ export function createWhatsAppConnectionManager(onReady) {
     status = 'connecting';
     qrDataUrl = null;
     ready = false;
+    let eventSequence = 0;
 
+    const setConnectionState = (nextStatus, { isReady = false, nextQr = null } = {}) => {
+      eventSequence += 1;
+      ready = isReady;
+      status = nextStatus;
+      qrDataUrl = nextQr;
+    };
+
+    nextClient.on('connecting', () => {
+      if (client !== nextClient) return;
+      setConnectionState('connecting');
+    });
     nextClient.on('qr', async qr => {
       if (client !== nextClient) return;
-      status = 'qr';
+      const qrSequence = ++eventSequence;
       try {
         const image = await QRCode.toDataURL(qr, { errorCorrectionLevel: 'M', margin: 2, width: 320 });
-        if (client === nextClient) qrDataUrl = image;
+        if (client !== nextClient || qrSequence !== eventSequence) return;
+        ready = false;
+        status = 'qr';
+        qrDataUrl = image;
       } catch (error) {
-        if (client === nextClient) status = 'error';
+        if (client !== nextClient || qrSequence !== eventSequence) return;
+        setConnectionState('error');
         console.error('Gagal membuat QR WhatsApp:', error.message);
       }
     });
     nextClient.on('ready', () => {
       if (client !== nextClient) return;
-      ready = true;
-      status = 'ready';
-      qrDataUrl = null;
+      setConnectionState('ready', { isReady: true });
       const phone = nextClient.info?.wid?.user || '';
       rememberConnectedAccount(accountId, phone);
       clearExpiredMemories();
@@ -86,16 +100,12 @@ export function createWhatsAppConnectionManager(onReady) {
     });
     nextClient.on('disconnected', reason => {
       if (client !== nextClient) return;
-      ready = false;
-      status = 'disconnected';
-      qrDataUrl = null;
+      setConnectionState('disconnected');
       console.warn('WhatsApp terputus:', reason);
     });
     nextClient.on('auth_failure', () => {
       if (client !== nextClient) return;
-      ready = false;
-      status = 'error';
-      qrDataUrl = null;
+      setConnectionState('error');
       console.error('Autentikasi WhatsApp gagal.');
     });
 

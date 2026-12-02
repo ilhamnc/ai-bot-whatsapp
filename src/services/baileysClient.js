@@ -4,7 +4,8 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import makeWASocket, {
-  BufferJSON, DisconnectReason, downloadMediaMessage, initAuthCreds, jidNormalizedUser, proto
+  BufferJSON, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion, initAuthCreds, jidNormalizedUser, proto
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { decryptText, encryptText, isEncrypted } from './encryptionService.js';
@@ -12,6 +13,9 @@ import { decryptText, encryptText, isEncrypted } from './encryptionService.js';
 // Log detail handshake Baileys berisi metadata teknis yang tidak perlu dicetak rutin.
 const whatsappLogger = pino({ level: 'warn' });
 const fileQueues = new Map();
+const VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
+const VERSION_FETCH_TIMEOUT_MS = 8000;
+const OUTDATED_CLIENT_STATUS = 405;
 
 function withFileLock(file, action) {
   const previous = fileQueues.get(file) || Promise.resolve();
@@ -121,7 +125,7 @@ function messageDetails(raw) {
 }
 
 export class BaileysClient extends EventEmitter {
-  constructor(accountId, authDir) {
+  constructor(accountId, authDir, options = {}) {
     super();
     this.sessionPath = path.join(authDir, `baileys-${accountId}`);
     this.socket = null;
@@ -130,6 +134,40 @@ export class BaileysClient extends EventEmitter {
     this.reconnectTimer = null;
     this.authState = null;
     this.saveCreds = null;
+    this.connectSequence = 0;
+    this.cachedVersion = null;
+    this.cachedVersionAt = 0;
+    this.versionFailures = 0;
+    this.makeSocket = options.makeSocket || makeWASocket;
+    this.fetchWaWebVersion = options.fetchWaWebVersion || fetchLatestWaWebVersion;
+    this.fetchBaileysVersion = options.fetchBaileysVersion || fetchLatestBaileysVersion;
+    this.versionCacheMs = options.versionCacheMs ?? VERSION_CACHE_MS;
+    this.reconnectDelayMs = options.reconnectDelayMs ?? 3000;
+    this.restartDelayMs = options.restartDelayMs ?? 250;
+  }
+
+  async resolveWhatsAppVersion({ forceRefresh = false } = {}) {
+    if (!forceRefresh && this.cachedVersion && (Date.now() - this.cachedVersionAt) < this.versionCacheMs) {
+      return this.cachedVersion;
+    }
+    const fetchOptions = { signal: AbortSignal.timeout(VERSION_FETCH_TIMEOUT_MS) };
+    let fallbackVersion;
+    for (const fetcher of [this.fetchWaWebVersion, this.fetchBaileysVersion]) {
+      try {
+        const result = await fetcher(fetchOptions);
+        if (Array.isArray(result?.version) && result.version.length === 3) {
+          fallbackVersion ??= result.version;
+          if (result.isLatest) {
+            this.cachedVersion = result.version;
+            this.cachedVersionAt = Date.now();
+            return result.version;
+          }
+        }
+      } catch (error) {
+        console.warn('Gagal memeriksa versi WhatsApp Web terbaru:', error.message);
+      }
+    }
+    return fallbackVersion;
   }
 
   async initialize() {
@@ -137,12 +175,23 @@ export class BaileysClient extends EventEmitter {
     if (this.destroyed) return;
     this.authState = state;
     this.saveCreds = saveCreds;
-    this.connect();
+    await this.connect();
   }
 
-  connect() {
+  async connect({ forceRefreshVersion = false } = {}) {
     if (this.destroyed) return;
-    const socket = makeWASocket({
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    const attemptId = ++this.connectSequence;
+    this.emit('connecting');
+
+    // Baileys melempar 405 saat versi WhatsApp Web bawaannya sudah usang.
+    const version = await this.resolveWhatsAppVersion({ forceRefresh: forceRefreshVersion });
+    if (this.destroyed || attemptId !== this.connectSequence) return;
+
+    const previousSocket = this.socket;
+    const socket = this.makeSocket({
+      ...(version ? { version } : {}),
       auth: this.authState,
       logger: whatsappLogger,
       // Riwayat penuh tidak diperlukan; sinkronisasi awal tetap penting untuk peta ID @lid.
@@ -150,6 +199,9 @@ export class BaileysClient extends EventEmitter {
       markOnlineOnConnect: false
     });
     this.socket = socket;
+    if (previousSocket && previousSocket !== socket) {
+      try { previousSocket.end(new Error('Sesi WhatsApp digantikan koneksi baru.')); } catch { /* Koneksi lama sudah tertutup. */ }
+    }
     socket.ev.on('creds.update', this.saveCreds);
     socket.ev.on('messages.upsert', ({ messages, type }) => {
       if (this.destroyed || this.socket !== socket || type !== 'notify') return;
@@ -162,8 +214,12 @@ export class BaileysClient extends EventEmitter {
     });
     socket.ev.on('connection.update', update => {
       if (this.destroyed || this.socket !== socket) return;
-      if (update.qr) this.emit('qr', update.qr);
+      if (update.qr) {
+        this.versionFailures = 0;
+        this.emit('qr', update.qr);
+      }
       if (update.connection === 'open') {
+        this.versionFailures = 0;
         const jid = jidNormalizedUser(socket.user?.id || '');
         this.info = { wid: { _serialized: jid, user: jid.split('@')[0] } };
         this.emit('ready');
@@ -175,10 +231,28 @@ export class BaileysClient extends EventEmitter {
         this.emit('auth_failure');
         return;
       }
+      if (reason === DisconnectReason.restartRequired) {
+        this.emit('connecting');
+        this.reconnectTimer = setTimeout(() => {
+          if (!this.destroyed && this.socket === socket) void this.connect();
+        }, this.restartDelayMs);
+        return;
+      }
+      const needsVersionRefresh = reason === OUTDATED_CLIENT_STATUS;
+      if (needsVersionRefresh) {
+        this.cachedVersion = null;
+        this.cachedVersionAt = 0;
+        this.versionFailures += 1;
+      }
+      const delayMs = needsVersionRefresh
+        ? Math.min(this.reconnectDelayMs * (2 ** Math.min(this.versionFailures - 1, 3)), 30000)
+        : this.reconnectDelayMs;
       this.emit('disconnected', reason || 'koneksi terputus');
       this.reconnectTimer = setTimeout(() => {
-        if (!this.destroyed && this.socket === socket) this.connect();
-      }, 3000);
+        if (!this.destroyed && this.socket === socket) {
+          void this.connect({ forceRefreshVersion: needsVersionRefresh });
+        }
+      }, delayMs);
     });
   }
 
@@ -301,14 +375,18 @@ export class BaileysClient extends EventEmitter {
 
   async destroy() {
     this.destroyed = true;
+    this.connectSequence += 1;
     clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     this.socket?.end(new Error('Sesi dihentikan oleh AiBot.'));
     this.socket = null;
   }
 
   async logout() {
     this.destroyed = true;
+    this.connectSequence += 1;
     clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     try { await this.socket?.logout(); }
     finally { this.socket?.end(new Error('Akun dilepas dari AiBot.')); this.socket = null; }
   }
