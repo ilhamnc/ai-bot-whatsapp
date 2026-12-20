@@ -22,6 +22,7 @@ const [
   { getPrayerReminderSettings, getReminders },
   { AI_PROVIDER_NAME },
   { syncReminderSchedules },
+  { notifyGroupIfUpdated },
   { createWhatsAppConnectionManager },
   { createDashboardServer }
 ] = await Promise.all([
@@ -30,6 +31,7 @@ const [
   import('./src/models/reminderModel.js'),
   import('./src/services/aiService.js'),
   import('./src/services/reminderScheduler.js'),
+  import('./src/services/updateNoticeService.js'),
   import('./src/services/whatsappConnectionService.js'),
   import('./src/routes/dashboardRoutes.js')
 ]);
@@ -39,6 +41,7 @@ const connectionManager = createWhatsAppConnectionManager(() => {
   console.log(`Provider AI: ${AI_PROVIDER_NAME} (${AI_PROVIDER})`);
   console.log('Urutan model: ' + AI_MODELS.join(' -> '));
   if (!getTargetGroup()) console.log('Kirim !idgrup di grup WhatsApp untuk memilih grup target.');
+  void notifyGroupIfUpdated(connectionManager.getClient(), () => connectionManager.isReady());
 });
 
 function syncSchedules() {
