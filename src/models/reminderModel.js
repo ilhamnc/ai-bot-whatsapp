@@ -184,6 +184,20 @@ export function deleteReminder(reminderId) {
   return true;
 }
 
+export function importReminders(list, { mode = 'replace' } = {}) {
+  if (!Array.isArray(list)) throw new Error('Daftar reminder tidak valid.');
+  if (list.length > 100) throw new Error('Maksimal 100 reminder dalam satu file backup.');
+  if (!['replace', 'merge'].includes(mode)) throw new Error('Mode impor reminder tidak valid.');
+  // Validasi semua item terlebih dahulu agar data lama tidak berubah jika ada error.
+  const normalized = list.map(item => {
+    const validated = validateReminder(item);
+    return { id: randomUUID(), ...validated, lastSentAt: null };
+  });
+  reminders = mode === 'merge' ? [...reminders, ...normalized] : normalized;
+  persistReminders();
+  return getReminders();
+}
+
 export function reminderText() {
   return reminders.find(reminder => reminder.enabled)?.text || reminders[0]?.text || '';
 }

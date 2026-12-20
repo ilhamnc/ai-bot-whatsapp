@@ -435,6 +435,7 @@
       <button id="menuGrupBot" type="button">👥 Grup Target</button>
       <button id="menuZonaWaktu" type="button">🌍 Lokasi &amp; Waktu</button>
       <button id="menuGayaAi" type="button">🎭 Gaya Bahasa AI</button>
+      <button id="menuBackup" type="button">📦 Backup &amp; Impor</button>
     </nav>
     <div id="pesanPengaturan" class="status-pengaturan" role="status" aria-live="polite"></div>
 
@@ -574,6 +575,35 @@
       <div class="daftar-tombol">
         <button id="simpanGayaAi" class="utama" type="button">Simpan Gaya Bicara</button>
         <button id="pulihkanGayaAi" type="button">Pulihkan Default</button>
+      </div>
+    </section>
+
+    <!-- PANEL 5: BACKUP & IMPOR PENGATURAN -->
+    <section id="panelBackup" class="pengaturan-bagian" aria-labelledby="judulBackup" hidden>
+      <h3 id="judulBackup">Backup &amp; Impor Pengaturan</h3>
+      <p>Simpan seluruh daftar reminder, jadwal shalat, lokasi/zona waktu, gaya bahasa AI, dan pengaturan grup target ke satu file JSON untuk dipindahkan ke server lain (misalnya dari Railway ke VPS).</p>
+      <div class="bantuan-bagian" style="margin-top:12px">
+        <h3 style="margin-bottom:6px">1. Ekspor (Unduh Backup)</h3>
+        <p class="bantuan" style="margin-bottom:10px">API key (<code>.env</code>) dan sesi QR WhatsApp tidak ikut diekspor demi keamanan.</p>
+        <button id="unduhBackup" class="utama" type="button">⬇️ Unduh File Backup (.json)</button>
+      </div>
+      <div class="bantuan-bagian" style="margin-top:12px">
+        <h3 style="margin-bottom:6px">2. Impor (Pulihkan Backup)</h3>
+        <div class="kolom-field">
+          <label for="fileImporBackup">Pilih file backup JSON</label>
+          <input id="fileImporBackup" type="file" accept=".json,application/json">
+        </div>
+        <div id="pratinjauBackup" class="shalat-result" aria-live="polite" hidden></div>
+        <div class="kolom-field" style="margin-top:10px">
+          <label for="modeImporReminder">Mode impor reminder</label>
+          <select id="modeImporReminder">
+            <option value="replace">Ganti semua reminder lama dengan isi backup</option>
+            <option value="merge">Tambahkan ke daftar reminder yang ada</option>
+          </select>
+        </div>
+        <div class="daftar-tombol">
+          <button id="tombolImporBackup" class="utama" type="button" disabled>⬆️ Impor Pengaturan</button>
+        </div>
       </div>
     </section>
   </dialog>
@@ -1348,10 +1378,12 @@
     document.querySelector('#panelGrupBot').hidden = menu !== 'groups';
     document.querySelector('#panelZonaWaktu').hidden = menu !== 'zone';
     document.querySelector('#panelGayaAi').hidden = menu !== 'style';
+    document.querySelector('#panelBackup').hidden = menu !== 'backup';
     document.querySelector('#menuWaBot').classList.toggle('terpilih', menu === 'wa');
     document.querySelector('#menuGrupBot').classList.toggle('terpilih', menu === 'groups');
     document.querySelector('#menuZonaWaktu').classList.toggle('terpilih', menu === 'zone');
     document.querySelector('#menuGayaAi').classList.toggle('terpilih', menu === 'style');
+    document.querySelector('#menuBackup').classList.toggle('terpilih', menu === 'backup');
     settingsNotice('');
     if (menu === 'groups') void loadGroupSettings();
     if (menu === 'style') void loadAiStyleSettings();
@@ -1421,6 +1453,112 @@
   document.querySelector('#menuGrupBot').addEventListener('click', () => showSettingsMenu('groups'));
   document.querySelector('#menuZonaWaktu').addEventListener('click', () => showSettingsMenu('zone'));
   document.querySelector('#menuGayaAi').addEventListener('click', () => showSettingsMenu('style'));
+  document.querySelector('#menuBackup').addEventListener('click', () => showSettingsMenu('backup'));
+
+  let pendingBackupData = null;
+  document.querySelector('#unduhBackup').addEventListener('click', async () => {
+    const button = document.querySelector('#unduhBackup');
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/backup/export', { cache: 'no-store' });
+      if (!response.ok) {
+        let message = 'Gagal mengunduh file backup.';
+        try {
+          const payload = await response.json();
+          if (payload?.error) message = payload.error;
+        } catch { /* gunakan pesan bawaan */ }
+        throw new Error(message);
+      }
+      const disposition = response.headers.get('content-disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const filename = match ? match[1] : `aibot-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const blob = await response.blob();
+      const link = document.createElement('a');
+      const objectUrl = URL.createObjectURL(blob);
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      settingsNotice(`File backup "${filename}" berhasil diunduh.`);
+    } catch (err) {
+      settingsNotice(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.querySelector('#fileImporBackup').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    const previewEl = document.querySelector('#pratinjauBackup');
+    const importBtn = document.querySelector('#tombolImporBackup');
+    pendingBackupData = null;
+    importBtn.disabled = true;
+    if (!file) {
+      previewEl.hidden = true;
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (parsed?.format !== 'aibot-whatsapp-backup') {
+        throw new Error('File ini bukan backup AiBot yang valid.');
+      }
+      pendingBackupData = parsed;
+      const parts = [];
+      if (Array.isArray(parsed.reminders)) parts.push(`Reminder: ${parsed.reminders.length}`);
+      if (parsed.prayerReminder) {
+        const p = parsed.prayerReminder;
+        parts.push(`Shalat: ${p.enabled ? 'Aktif' : 'Nonaktif'} (${p.city || '-'}, ${p.timezone || '-'})`);
+      }
+      if (parsed.aiStyle) {
+        parts.push(`Gaya AI: ${parsed.aiStyle.styleInstruction ? 'Kustom' : 'Default'}`);
+      }
+      if (parsed.groupSettings) {
+        parts.push(`Grup target: ${parsed.groupSettings.targetId || 'belum dipilih'}`);
+      }
+      previewEl.hidden = false;
+      previewEl.textContent = `Siap diimpor — ${parts.join(' · ') || 'tanpa data'}`;
+      importBtn.disabled = false;
+      settingsNotice('');
+    } catch (err) {
+      previewEl.hidden = false;
+      previewEl.textContent = err.message;
+      settingsNotice(err.message, true);
+    }
+  });
+
+  document.querySelector('#tombolImporBackup').addEventListener('click', async () => {
+    if (!pendingBackupData) return;
+    const mode = document.querySelector('#modeImporReminder').value;
+    const reminderCount = Array.isArray(pendingBackupData.reminders) ? pendingBackupData.reminders.length : 0;
+    const confirmMsg = mode === 'replace' && reminderCount > 0
+      ? `Impor backup ini akan mengganti semua reminder lama dengan ${reminderCount} reminder dari file backup. Lanjutkan?`
+      : 'Impor pengaturan dari file backup ini sekarang?';
+    if (!confirm(confirmMsg)) return;
+    const importBtn = document.querySelector('#tombolImporBackup');
+    importBtn.disabled = true;
+    try {
+      const res = await callApi('/api/backup/import', {
+        method: 'POST',
+        body: JSON.stringify({ mode, backup: pendingBackupData })
+      });
+      await Promise.all([loadReminders(), loadPrayerSettings(), loadGroupSettings(), loadAiStyleSettings()]);
+      const summary = [];
+      if (typeof res.imported?.reminders === 'number') summary.push(`${res.imported.reminders} reminder`);
+      if (res.imported?.prayerReminder) summary.push('jadwal shalat & lokasi');
+      if (res.imported?.aiStyle) summary.push('gaya AI');
+      if (res.imported?.groupSettings) summary.push('pengaturan grup');
+      settingsNotice(`Backup berhasil diimpor (${summary.join(', ') || 'selesai'}).`);
+      pendingBackupData = null;
+      document.querySelector('#fileImporBackup').value = '';
+      document.querySelector('#pratinjauBackup').hidden = true;
+    } catch (err) {
+      settingsNotice(err.message, true);
+      importBtn.disabled = false;
+    }
+  });
 
   document.querySelector('#gayaAi').addEventListener('input', () => {
     updateAiStyleCounter();

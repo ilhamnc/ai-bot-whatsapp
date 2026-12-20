@@ -164,3 +164,44 @@ export function updateGroupSettings(input) {
   saveSettings();
   return getGroupSettings();
 }
+
+export function importGroupSettings(input) {
+  if (!input || typeof input !== 'object') throw new Error('Pengaturan grup tidak valid.');
+  const group = groupSettingsFor();
+  const groupIdPattern = /^[0-9-]+@g\.us$/;
+  const incomingHistory = Array.isArray(input.history) ? input.history : [];
+  const mergedHistory = new Map();
+  for (const item of incomingHistory) {
+    const id = String(item?.id || '').trim();
+    if (!groupIdPattern.test(id)) continue;
+    const name = String(item?.name || id).trim().slice(0, 100) || id;
+    const lastSeenAt = typeof item?.lastSeenAt === 'string' ? item.lastSeenAt : null;
+    if (!mergedHistory.has(id)) mergedHistory.set(id, { id, name, lastSeenAt });
+  }
+  for (const existing of group.history || []) {
+    if (groupIdPattern.test(existing.id) && !mergedHistory.has(existing.id)) {
+      mergedHistory.set(existing.id, { ...existing });
+    }
+  }
+  const targetId = String(input.targetId || '').trim();
+  if (targetId && !groupIdPattern.test(targetId)) {
+    throw new Error('ID grup target pada file backup tidak valid.');
+  }
+  if (targetId && !mergedHistory.has(targetId)) {
+    mergedHistory.set(targetId, { id: targetId, name: targetId, lastSeenAt: null });
+  }
+  const locked = input.locked === true && Boolean(targetId);
+  const privateChatEnabled = input.privateChatEnabled === true;
+  let historyList = [...mergedHistory.values()];
+  if (historyList.length > 50) {
+    const selected = targetId ? historyList.find(item => item.id === targetId) : null;
+    historyList = historyList.slice(0, selected ? 49 : 50);
+    if (selected && !historyList.includes(selected)) historyList.push(selected);
+  }
+  group.history = historyList;
+  group.targetId = targetId;
+  group.locked = locked;
+  group.privateChatEnabled = privateChatEnabled;
+  saveSettings();
+  return getGroupSettings();
+}
