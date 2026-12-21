@@ -3,81 +3,244 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch { /* Abaikan bila penyimpanan lokal diblokir */ }
+  </script>
   <title>AiBot | Dashboard Pengingat & AI WhatsApp</title>
   <style>
     :root {
-      color-scheme: dark;
-      --latar: #0e120f;
-      --panel: #161c18;
-      --panel2: #1e2620;
-      --panel3: #26322a;
-      --garis: #2c382f;
-      --garis-terang: #3f5143;
-      --teks: #edf4ed;
-      --redup: #9eada1;
-      --hijau: #9de3a5;
-      --hijau-gelap: #163620;
-      --hijau-aksen: #4caf50;
-      --kuning: #fed166;
-      --merah: #ffb4ab;
-      --merah-bg: #3d1414;
-      --biru: #9ec5fe;
+      color-scheme: light dark;
+      --latar: #f6f7f8;
+      --panel: #ffffff;
+      --panel2: #f4f5f6;
+      --panel3: #ebedef;
+      --surface-soft: #f8f9fa;
+      --surface-input: #ffffff;
+      --surface-card: #ffffff;
+      --garis: #e0e3e7;
+      --garis-subtle: #ebedf0;
+      --garis-terang: #c3c9d0;
+      --teks: #181a1d;
+      --teks-judul: #0f1113;
+      --teks-isi: #2d3136;
+      --redup: #5f6770;
+      --hijau: #166534;
+      --hijau-hover: #14532d;
+      --hijau-teks-btn: #ffffff;
+      --hijau-gelap: #eaf5ee;
+      --kuning: #854d0e;
+      --kuning-bg: #fef9e7;
+      --kuning-garis: #e8d59b;
+      --kuning-bar: #b47800;
+      --merah: #b42318;
+      --merah-bg: #fef3f2;
+      --merah-garis: #f1c3be;
+      --nonaktif-bg: #f1f2f4;
+      --bayangan: 0 1px 2px rgba(16, 24, 40, 0.04);
+      --bayangan-menu: 0 8px 24px rgba(16, 24, 40, 0.12);
+      --backdrop: rgba(15, 17, 19, 0.45);
+      --switch-track: #d4d8dd;
+      --switch-border: #b8bfc7;
+      --switch-thumb: #ffffff;
+      --switch-on-bg: #166534;
+      --switch-on-border: #166534;
+      --ai-bg: #f4f8f5;
+      --ai-garis: #b9d4c2;
+      --ai-teks: #1e4d2e;
+      --code-bg: #f1f2f4;
+      --bar-bg: #e7eaed;
+      --scroll-track: #f1f2f4;
+      --scroll-thumb: #b4bac2;
+      --fokus: rgba(22, 101, 52, 0.2);
+      accent-color: var(--hijau);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
     }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --latar: #0d0f11;
+        --panel: #14171a;
+        --panel2: #1b1f23;
+        --panel3: #23282e;
+        --surface-soft: #111316;
+        --surface-input: #0f1114;
+        --surface-card: #14171a;
+        --garis: #262b31;
+        --garis-subtle: #1f2328;
+        --garis-terang: #3a4149;
+        --teks: #e8ebee;
+        --teks-judul: #f5f7f8;
+        --teks-isi: #d4d9de;
+        --redup: #8e97a1;
+        --hijau: #34d399;
+        --hijau-hover: #4adeab;
+        --hijau-teks-btn: #062116;
+        --hijau-gelap: #112920;
+        --kuning: #f5c451;
+        --kuning-bg: #261f10;
+        --kuning-garis: #4c3d1b;
+        --kuning-bar: #d9a429;
+        --merah: #f97066;
+        --merah-bg: #2c1514;
+        --merah-garis: #572624;
+        --nonaktif-bg: #1e2226;
+        --bayangan: 0 1px 2px rgba(0, 0, 0, 0.25);
+        --bayangan-menu: 0 10px 28px rgba(0, 0, 0, 0.48);
+        --backdrop: rgba(0, 0, 0, 0.68);
+        --switch-track: #2a2f36;
+        --switch-border: #3d444d;
+        --switch-thumb: #d4d9de;
+        --switch-on-bg: #16a34a;
+        --switch-on-border: #16a34a;
+        --ai-bg: #111a15;
+        --ai-garis: #294635;
+        --ai-teks: #a7e3be;
+        --code-bg: #1d2126;
+        --bar-bg: #22272d;
+        --scroll-track: #14171a;
+        --scroll-thumb: #454d56;
+        --fokus: rgba(52, 211, 153, 0.22);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --latar: light-dark(#f6f7f8, #0d0f11);
+        --panel: light-dark(#ffffff, #14171a);
+        --panel2: light-dark(#f4f5f6, #1b1f23);
+        --panel3: light-dark(#ebedef, #23282e);
+        --surface-soft: light-dark(#f8f9fa, #111316);
+        --surface-input: light-dark(#ffffff, #0f1114);
+        --surface-card: light-dark(#ffffff, #14171a);
+        --garis: light-dark(#e0e3e7, #262b31);
+        --garis-subtle: light-dark(#ebedf0, #1f2328);
+        --garis-terang: light-dark(#c3c9d0, #3a4149);
+        --teks: light-dark(#181a1d, #e8ebee);
+        --teks-judul: light-dark(#0f1113, #f5f7f8);
+        --teks-isi: light-dark(#2d3136, #d4d9de);
+        --redup: light-dark(#5f6770, #8e97a1);
+        --hijau: light-dark(#166534, #34d399);
+        --hijau-hover: light-dark(#14532d, #4adeab);
+        --hijau-teks-btn: light-dark(#ffffff, #062116);
+        --hijau-gelap: light-dark(#eaf5ee, #112920);
+        --kuning: light-dark(#854d0e, #f5c451);
+        --kuning-bg: light-dark(#fef9e7, #261f10);
+        --kuning-garis: light-dark(#e8d59b, #4c3d1b);
+        --kuning-bar: light-dark(#b47800, #d9a429);
+        --merah: light-dark(#b42318, #f97066);
+        --merah-bg: light-dark(#fef3f2, #2c1514);
+        --merah-garis: light-dark(#f1c3be, #572624);
+        --nonaktif-bg: light-dark(#f1f2f4, #1e2226);
+        --bayangan: light-dark(0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 2px rgba(0, 0, 0, 0.25));
+        --bayangan-menu: light-dark(0 8px 24px rgba(16, 24, 40, 0.12), 0 10px 28px rgba(0, 0, 0, 0.48));
+        --backdrop: light-dark(rgba(15, 17, 19, 0.45), rgba(0, 0, 0, 0.68));
+        --switch-track: light-dark(#d4d8dd, #2a2f36);
+        --switch-border: light-dark(#b8bfc7, #3d444d);
+        --switch-thumb: light-dark(#ffffff, #d4d9de);
+        --switch-on-bg: light-dark(#166534, #16a34a);
+        --switch-on-border: light-dark(#166534, #16a34a);
+        --ai-bg: light-dark(#f4f8f5, #111a15);
+        --ai-garis: light-dark(#b9d4c2, #294635);
+        --ai-teks: light-dark(#1e4d2e, #a7e3be);
+        --code-bg: light-dark(#f1f2f4, #1d2126);
+        --bar-bg: light-dark(#e7eaed, #22272d);
+        --scroll-track: light-dark(#f1f2f4, #14171a);
+        --scroll-thumb: light-dark(#b4bac2, #454d56);
+        --fokus: light-dark(rgba(22, 101, 52, 0.2), rgba(52, 211, 153, 0.22));
+      }
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: radial-gradient(ellipse at 25% 0%, #172b1d 0%, transparent 55%), var(--latar);
+      min-height: 100vh;
+      background: var(--latar);
       color: var(--teks);
-      font: 14px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    main { width: min(1040px, calc(100% - 32px)); margin: 24px auto 48px; }
+    main { width: min(1000px, calc(100% - 32px)); margin: 28px auto 56px; }
     header {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 18px;
+      align-items: center;
+      gap: 20px;
       margin-bottom: 18px;
-      padding-bottom: 14px;
+      padding-bottom: 16px;
       border-bottom: 1px solid var(--garis);
     }
-    h1 { font-size: clamp(24px, 4vw, 36px); letter-spacing: -0.5px; margin: 0 0 6px; font-weight: 800; color: #f5faf5; }
-    h2 { margin: 0; font-size: 19px; font-weight: 700; }
-    h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-    p { margin: 0; color: var(--redup); }
+    .header-brand { min-width: 0; }
+    h1 { font-size: 22px; letter-spacing: -0.025em; margin: 0 0 2px; font-weight: 700; color: var(--teks-judul); }
+    h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--teks-judul); letter-spacing: -0.01em; }
+    h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; color: var(--teks-judul); }
+    p { margin: 0; color: var(--redup); font-size: 13px; }
+    .ikon { width: 15px; height: 15px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
     button, input, textarea, select { font: inherit; }
     button {
       border: 1px solid var(--garis);
-      background: var(--panel2);
+      background: var(--panel);
       color: var(--teks);
-      border-radius: 9px;
-      padding: 9px 14px;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 500;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: all .16s ease;
+      white-space: nowrap;
+      transition: background-color .14s ease, border-color .14s ease, color .14s ease;
     }
-    button:hover { border-color: var(--garis-terang); background: var(--panel3); }
-    button.utama { color: #0d1e11; background: var(--hijau); border-color: var(--hijau); font-weight: 700; }
-    button.utama:hover { background: #b0f0b7; border-color: #b0f0b7; }
-    button.hapus { color: var(--merah); }
-    button.hapus:hover { background: var(--merah-bg); border-color: #702626; }
-    button.tombol-uji { color: var(--kuning); border-color: #554418; background: #261f0d; }
-    button.tombol-uji:hover { background: #3d3214; border-color: var(--kuning); }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:hover { border-color: var(--garis-terang); background: var(--panel2); }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible {
+      outline: none;
+      border-color: var(--hijau);
+      box-shadow: 0 0 0 3px var(--fokus);
+    }
+    button.utama { color: var(--hijau-teks-btn); background: var(--hijau); border-color: var(--hijau); font-weight: 600; }
+    button.utama:hover { background: var(--hijau-hover); border-color: var(--hijau-hover); }
+    button.hapus { color: var(--merah); background: transparent; border-color: transparent; }
+    button.hapus:hover { background: var(--merah-bg); border-color: var(--merah-garis); }
+    button.tombol-uji { color: var(--teks-isi); background: var(--panel); border-color: var(--garis); }
+    button.tombol-uji:hover { background: var(--panel2); border-color: var(--garis-terang); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .tema-btn {
+      padding: 7px 10px;
+      font-size: 13px;
+      color: var(--teks-isi);
+    }
 
     .bilah-atas, .kepala-kartu, .daftar-tombol { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .bilah-atas { margin: 18px 0 14px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--garis); border-radius: 12px; padding: 12px 16px; }
-    .bilah-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .bilah-filter input[type="search"] { width: 220px; padding: 7px 11px; font-size: 13px; }
-    .filter-btn { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
-    .filter-btn.aktif { background: var(--hijau); border-color: var(--hijau); color: #0f2214; font-weight: 700; }
+    .bilah-atas {
+      margin: 0 0 12px;
+      flex-wrap: wrap;
+      background: var(--panel);
+      border: 1px solid var(--garis);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: var(--bayangan);
+    }
+    .bilah-filter { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .bilah-filter input[type="search"] { width: 215px; padding: 6px 10px; font-size: 13px; }
+    .filter-btn { padding: 6px 10px; font-size: 12.5px; border-radius: 7px; font-variant-numeric: tabular-nums; }
+    .filter-btn.aktif { background: var(--teks-judul); border-color: var(--teks-judul); color: var(--panel); font-weight: 600; }
 
     .pesan-status {
-      min-height: 24px;
+      min-height: 20px;
       color: var(--hijau);
-      margin: 0 0 14px;
+      margin: 0 0 10px;
+      font-size: 13px;
       font-weight: 500;
       display: flex;
       align-items: center;
@@ -86,200 +249,211 @@
     .pesan-status.galat { color: var(--merah); }
 
     .kartu, .panel-form {
-      background: linear-gradient(145deg, #171d19, #131814);
+      background: var(--surface-card);
       border: 1px solid var(--garis);
-      border-radius: 14px;
-      padding: 16px;
+      border-radius: 10px;
+      padding: 15px 16px;
       margin: 10px 0;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+      box-shadow: var(--bayangan);
     }
-    .kepala-kartu { align-items: flex-start; }
+    .kepala-kartu { align-items: center; gap: 10px; }
     .kepala-kartu h2 { overflow-wrap: anywhere; }
-    .lencana-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .lencana-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
     .lencana {
       display: inline-flex;
       align-items: center;
-      padding: 3px 10px;
-      border-radius: 999px;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
       color: var(--hijau);
       background: var(--hijau-gelap);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
-    .lencana.nonaktif { color: var(--redup); background: #262c28; }
-    .lencana.jadwal-next { color: var(--kuning); background: #332709; border: 1px solid #5a4515; }
+    .lencana.nonaktif { color: var(--redup); background: var(--nonaktif-bg); }
+    .lencana.jadwal-next { color: var(--kuning); background: var(--kuning-bg); border: 1px solid var(--kuning-garis); }
 
-    .metadata { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--redup); font-size: 13px; margin: 8px 0 10px; }
+    .metadata { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--redup); font-size: 12.5px; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
     .pratinjau {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
-      color: #dbe4dd;
-      background: #0d110e;
-      border: 1px solid #222923;
-      border-radius: 10px;
-      padding: 11px 13px;
-      max-height: 110px;
+      color: var(--teks-isi);
+      background: var(--surface-soft);
+      border: 1px solid var(--garis-subtle);
+      border-radius: 7px;
+      padding: 10px 12px;
+      max-height: 116px;
       overflow: auto;
-      font-size: 13.5px;
+      font-size: 13px;
+      line-height: 1.5;
     }
-    .daftar-tombol { justify-content: flex-start; margin-top: 14px; flex-wrap: wrap; }
+    .daftar-tombol { justify-content: flex-start; margin-top: 12px; flex-wrap: wrap; gap: 8px; }
     .pengisi { flex: 1; }
-    .kepala-form { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .kepala-form { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--garis-subtle); }
 
     dialog.panel-form {
-      width: min(880px, calc(100% - 24px));
+      width: min(860px, calc(100% - 24px));
       max-height: 90vh;
       overflow: auto;
       margin: auto;
+      padding: 20px;
       color: var(--teks);
+      border-radius: 12px;
     }
-    dialog.panel-form::backdrop { background: rgba(5, 8, 6, 0.78); backdrop-filter: blur(4px); }
+    dialog.panel-form::backdrop { background: var(--backdrop); }
     dialog.panel-form[open] { display: block; }
 
-    .kolom { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
-    label { display: block; color: #d9e1da; font-size: 13px; margin-bottom: 5px; font-weight: 500; }
-    input[type=text], input[type=time], input[type=search], textarea, select {
+    .kolom { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    label { display: block; color: var(--teks-isi); font-size: 12.5px; margin-bottom: 5px; font-weight: 500; }
+    input[type=text], input[type=time], input[type=search], input[type=file], textarea, select {
       width: 100%;
       color: var(--teks);
-      background: #0f1310;
+      background: var(--surface-input);
       border: 1px solid var(--garis);
-      border-radius: 8px;
-      padding: 8px 11px;
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 13px;
       outline: none;
-      transition: border-color .15s ease;
+      transition: border-color .14s ease, box-shadow .14s ease;
     }
-    input:focus, textarea:focus, select:focus { border-color: var(--hijau); }
+    input::placeholder, textarea::placeholder { color: var(--redup); opacity: 0.8; }
     textarea { min-height: 90px; resize: vertical; }
     .kolom-field { margin-bottom: 8px; }
     .lebar { grid-column: 1 / -1; }
-    .options { display: flex; align-items: center; gap: 9px; color: var(--redup); font-size: 13px; cursor: pointer; }
-    .options input { accent-color: var(--hijau); width: 17px; height: 17px; }
+    .options { display: flex; align-items: center; gap: 8px; color: var(--teks-isi); font-size: 13px; cursor: pointer; margin: 0; }
+    .options input { accent-color: var(--hijau); width: 15px; height: 15px; }
 
-    .hari-pilihan { display: flex; flex-wrap: wrap; gap: 7px; }
+    .hari-pilihan { display: flex; flex-wrap: wrap; gap: 6px; }
     .hari-pilihan label { margin: 0; }
     .hari-pilihan input { position: absolute; opacity: 0; }
     .hari-pilihan span {
       display: block;
-      min-width: 44px;
-      padding: 7px 9px;
+      min-width: 42px;
+      padding: 6px 8px;
       text-align: center;
       border: 1px solid var(--garis);
-      border-radius: 8px;
+      border-radius: 7px;
+      background: var(--panel);
       color: var(--redup);
       cursor: pointer;
       user-select: none;
-      font-size: 13px;
+      font-size: 12.5px;
+      font-weight: 500;
     }
-    .hari-pilihan input:checked + span { color: #0d1e11; background: var(--hijau); border-color: var(--hijau); font-weight: 700; }
+    .hari-pilihan input:checked + span { color: var(--hijau-teks-btn); background: var(--hijau); border-color: var(--hijau); font-weight: 600; }
 
-    .switch { position: relative; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; min-width: 96px; }
+    .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin: 0; min-width: 82px; }
     .switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
     .switch-track {
-      width: 44px; height: 26px; border: 1px solid #505c52; border-radius: 999px;
-      background: #2a312c; transition: background .18s, border-color .18s;
+      width: 36px; height: 20px; border: 1px solid var(--switch-border); border-radius: 999px;
+      background: var(--switch-track); transition: background-color .16s, border-color .16s;
     }
     .switch-track::before {
-      content: ''; display: block; width: 18px; height: 18px; margin: 3px;
-      border-radius: 50%; background: #cdd6cf; transition: transform .18s, background .18s;
+      content: ''; display: block; width: 14px; height: 14px; margin: 2px;
+      border-radius: 50%; background: var(--switch-thumb); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform .16s, background-color .16s;
     }
-    .switch input:checked + .switch-track { background: #347043; border-color: #5ea56e; }
-    .switch input:checked + .switch-track::before { transform: translateX(18px); background: #fff; }
-    .switch-label { color: var(--redup); font-size: 13px; }
+    .switch input:checked + .switch-track { background: var(--switch-on-bg); border-color: var(--switch-on-border); }
+    .switch input:checked + .switch-track::before { transform: translateX(16px); background: #fff; }
+    .switch-label { color: var(--redup); font-size: 12.5px; font-weight: 500; }
 
     .bantuan { margin-top: 4px; font-size: 12px; color: var(--redup); }
-    .kosong { text-align: center; padding: 28px; color: var(--redup); border: 1px dashed var(--garis); border-radius: 12px; }
+    .kosong { text-align: center; padding: 28px; color: var(--redup); border: 1px dashed var(--garis); border-radius: 10px; background: var(--panel); font-size: 13px; }
 
-    .times-list { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 6px; }
-    .time-row { display: flex; align-items: center; gap: 5px; width: calc(50% - 4px); min-width: 140px; }
+    .times-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .time-row { display: flex; align-items: center; gap: 5px; width: calc(50% - 3px); min-width: 140px; }
     .time-row input { flex: 1; width: auto; min-width: 0; }
-    .time-row button { padding: 5px 9px; }
+    .time-row button { padding: 5px 8px; }
 
-    .shalat-panel { margin-top: 14px; background: linear-gradient(145deg, #17211a, #131c15); }
+    .shalat-panel { margin-top: 0; border-left: 3px solid var(--hijau); }
     .shalat-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
     .shalat-messages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 12px; }
     .shalat-message textarea { min-height: 56px; }
-    .shalat-result { margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: #0e120f; border: 1px solid #232d25; font-size: 13px; color: var(--redup); }
+    .shalat-result { margin-top: 10px; padding: 8px 11px; border-radius: 7px; background: var(--surface-soft); border: 1px solid var(--garis-subtle); font-size: 12.5px; color: var(--redup); }
     .shalat-pilihan-baris { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
 
     .box-pratinjau-ai {
       margin-top: 8px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #101612;
-      border: 1px dashed #3a4d3e;
-      font-size: 13px;
-      color: #bde5c2;
+      padding: 9px 11px;
+      border-radius: 7px;
+      background: var(--ai-bg);
+      border: 1px solid var(--ai-garis);
+      font-size: 12.5px;
+      color: var(--ai-teks);
       display: none;
     }
     .box-pratinjau-ai.muncul { display: block; }
 
-    .aksi-header { display: flex; gap: 8px; flex-wrap: wrap; }
-    .bantuan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    .bantuan-bagian { background: #0f1310; border: 1px solid var(--garis); border-radius: 12px; padding: 14px; }
-    .bantuan-bagian h3 { margin: 0 0 8px; font-size: 15px; color: #f0f6f1; }
-    .bantuan-bagian ul, .bantuan-bagian ol { margin: 0; padding-left: 20px; font-size: 13px; }
-    .bantuan-bagian li { margin: 6px 0; }
-    .bantuan-bagian code { color: var(--hijau); background: #1a241c; padding: 2px 5px; border-radius: 4px; font-size: 12px; }
+    .aksi-header { display: flex; align-items: center; gap: 7px; flex-shrink: 0; flex-wrap: wrap; }
+    .bantuan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .bantuan-bagian { background: var(--surface-soft); border: 1px solid var(--garis); border-radius: 9px; padding: 13px; }
+    .bantuan-bagian h3 { margin: 0 0 8px; font-size: 14px; color: var(--teks-judul); }
+    .bantuan-bagian ul, .bantuan-bagian ol { margin: 0; padding-left: 18px; font-size: 13px; color: var(--teks-isi); }
+    .bantuan-bagian li { margin: 5px 0; }
+    .bantuan-bagian code { color: var(--teks-judul); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-    .menu-pengaturan { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--garis); padding-bottom: 12px; }
-    .menu-pengaturan button.terpilih { background: var(--hijau); border-color: var(--hijau); color: #0d1e11; font-weight: 700; }
+    .menu-pengaturan { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--garis); padding-bottom: 10px; }
+    .menu-pengaturan button { border-color: transparent; background: transparent; color: var(--redup); padding: 6px 10px; font-size: 12.5px; border-radius: 7px; }
+    .menu-pengaturan button:hover { background: var(--panel2); color: var(--teks); border-color: transparent; }
+    .menu-pengaturan button.terpilih { background: var(--panel3); color: var(--teks-judul); font-weight: 600; border-color: var(--garis); }
     .pengaturan-bagian[hidden] { display: none; }
-    .status-pengaturan { min-height: 22px; color: var(--hijau); margin-bottom: 8px; font-weight: 500; }
+    .status-pengaturan { min-height: 20px; color: var(--hijau); margin-bottom: 8px; font-size: 12.5px; font-weight: 500; }
     .status-pengaturan.galat { color: var(--merah); }
 
-    .presets-container { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+    .presets-container { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 12px; }
     .preset-pill {
-      font-size: 12.5px;
-      padding: 6px 11px;
-      border-radius: 8px;
-      background: #172019;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: var(--panel);
       border: 1px solid var(--garis);
-      color: #c9d6cb;
+      color: var(--teks-isi);
       cursor: pointer;
     }
-    .preset-pill:hover { border-color: var(--hijau); color: var(--teks); }
+    .preset-pill:hover { border-color: var(--garis-terang); color: var(--teks); }
     .preset-pill.aktif { background: var(--hijau-gelap); border-color: var(--hijau); color: var(--hijau); font-weight: 600; }
 
-    .koneksi { display: flex; align-items: center; gap: 20px; margin: 12px 0; }
-    .koneksi img { width: min(220px, 45vw); aspect-ratio: 1; background: #fff; padding: 8px; border-radius: 10px; }
+    .koneksi { display: flex; align-items: center; gap: 18px; margin: 12px 0; }
+    .koneksi img { width: min(220px, 45vw); aspect-ratio: 1; background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--garis); }
     .koneksi img[hidden] { display: none; }
     .akun-dropdown { position: relative; margin-bottom: 10px; }
     .akun-dropdown summary {
-      cursor: pointer; color: var(--teks); background: #101411; border: 1px solid var(--garis);
-      border-radius: 8px; padding: 8px 12px; list-style: none; font-size: 13.5px;
+      cursor: pointer; color: var(--teks); background: var(--surface-input); border: 1px solid var(--garis);
+      border-radius: 7px; padding: 7px 11px; list-style: none; font-size: 13px;
     }
     .akun-dropdown summary::-webkit-details-marker { display: none; }
-    .akun-dropdown summary::after { content: '⌄'; float: right; font-weight: bold; }
+    .akun-dropdown summary::after { content: '▾'; float: right; color: var(--redup); }
     .akun-options {
       position: absolute; z-index: 5; top: 100%; left: 0; right: 0; max-height: 220px; overflow: auto;
-      background: #161c18; border: 1px solid var(--garis); border-radius: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.5);
+      background: var(--panel); border: 1px solid var(--garis); border-radius: 8px; box-shadow: var(--bayangan-menu);
     }
-    .akun-option { display: flex; align-items: stretch; border-bottom: 1px solid var(--garis); }
+    .akun-option { display: flex; align-items: stretch; border-bottom: 1px solid var(--garis-subtle); }
     .akun-option:last-child { border-bottom: 0; }
     .akun-option button { border: 0; border-radius: 0; background: transparent; }
-    .akun-option button:hover { background: #222b24; }
+    .akun-option button:hover { background: var(--panel2); }
     .akun-pilih { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; font-size: 13px; }
-    .akun-hapus { flex: 0 0 40px; color: var(--merah); font-size: 18px; }
+    .akun-hapus { flex: 0 0 38px; color: var(--merah); font-size: 16px; justify-content: center; }
 
     .metrik-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-    .metrik-kartu { background: #0f1310; border: 1px solid var(--garis); border-radius: 10px; padding: 11px 13px; }
-    .metrik-judul { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--redup); margin-bottom: 6px; gap: 8px; }
-    .metrik-nilai { font-size: 16px; font-weight: 700; color: var(--teks); }
-    .metrik-bar { height: 7px; border-radius: 999px; background: #1e2620; overflow: hidden; margin: 7px 0 5px; }
+    .metrik-kartu { background: var(--surface-soft); border: 1px solid var(--garis); border-radius: 9px; padding: 11px 13px; }
+    .metrik-judul { display: flex; justify-content: space-between; font-size: 12px; color: var(--redup); margin-bottom: 5px; gap: 8px; font-variant-numeric: tabular-nums; }
+    .metrik-nilai { font-size: 15.5px; font-weight: 600; color: var(--teks-judul); font-variant-numeric: tabular-nums; }
+    .metrik-bar { height: 6px; border-radius: 999px; background: var(--bar-bg); overflow: hidden; margin: 7px 0 5px; }
     .metrik-isi { height: 100%; border-radius: 999px; background: var(--hijau); transition: width .25s ease; }
-    .metrik-isi.waspada { background: var(--kuning); }
+    .metrik-isi.waspada { background: var(--kuning-bar); }
     .metrik-isi.tinggi { background: var(--merah); }
-    .arsip-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 290px; overflow: auto; }
-    .arsip-item { background: #0f1310; border: 1px solid var(--garis); border-radius: 9px; padding: 9px 11px; font-size: 13px; }
-    .arsip-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--redup); margin-bottom: 4px; }
-    .arsip-isi { white-space: pre-wrap; overflow-wrap: anywhere; color: #dbe4dd; }
+    .arsip-list { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; max-height: 290px; overflow: auto; }
+    .arsip-item { background: var(--surface-soft); border: 1px solid var(--garis-subtle); border-radius: 8px; padding: 9px 11px; font-size: 13px; }
+    .arsip-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--redup); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+    .arsip-isi { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--teks-isi); }
 
-    @media(max-width: 660px) {
-      header { flex-direction: column; }
+    @media(max-width: 720px) {
+      header { flex-direction: column; align-items: stretch; gap: 12px; }
+      .kepala-kartu { flex-direction: column; align-items: flex-start; }
       .kolom, .shalat-messages, .bantuan-grid, .metrik-grid { grid-template-columns: 1fr; }
       .lebar { grid-column: auto; }
-      .kartu, .panel-form { padding: 13px; }
+      .kartu, .panel-form { padding: 14px; }
       .koneksi { flex-direction: column; align-items: flex-start; }
       .bilah-filter input[type="search"] { width: 100%; }
     }
@@ -288,24 +462,37 @@
 <body>
 <main>
   <header>
-    <div>
+    <div class="header-brand">
       <h1>AiBot WhatsApp</h1>
-      <p>Kelola jadwal pengingat pintar, jadwal shalat, akun WhatsApp, dan gaya bahasa AI.</p>
+      <p>Pengingat grup, jadwal shalat, dan pengaturan bot.</p>
     </div>
     <div class="aksi-header">
-      <button id="bukaBantuan" type="button">📖 Panduan</button>
-      <button id="bukaPengaturanLokasi" type="button">⚙️ Pengaturan</button>
-      <button id="tambahPengingat" class="utama" type="button">＋ Tambah Pengingat</button>
+      <button id="toggleTema" class="tema-btn" type="button" role="switch" aria-checked="false" aria-label="Ganti tema gelap atau terang">
+        <svg id="temaIkon" class="ikon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+        <span id="temaLabel">Gelap</span>
+      </button>
+      <button id="bukaBantuan" type="button">
+        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg>
+        <span>Panduan</span>
+      </button>
+      <button id="bukaPengaturanLokasi" type="button">
+        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        <span>Pengaturan</span>
+      </button>
+      <button id="tambahPengingat" class="utama" type="button">
+        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Tambah</span>
+      </button>
     </div>
   </header>
 
   <section class="bilah-atas">
     <label class="options">
       <input id="statusGlobal" type="checkbox">
-      <span><strong>Pengiriman Pengingat Global Aktif</strong></span>
+      <span><strong>Pengiriman global aktif</strong></span>
     </label>
     <div class="bilah-filter">
-      <input id="cariPengingat" type="search" placeholder="🔍 Cari nama / isi pengingat..." autocomplete="off">
+      <input id="cariPengingat" type="search" placeholder="Cari nama atau isi pengingat..." autocomplete="off">
       <button id="filterSemua" class="filter-btn aktif" type="button">Semua (<span id="countSemua">0</span>)</button>
       <button id="filterAktif" class="filter-btn" type="button">Aktif (<span id="countAktif">0</span>)</button>
       <button id="filterNonaktif" class="filter-btn" type="button">Nonaktif (<span id="countNonaktif">0</span>)</button>
@@ -318,7 +505,7 @@
   <section class="kartu shalat-panel" aria-labelledby="judulShalat">
     <div class="shalat-head">
       <div>
-        <h2 id="judulShalat">🕌 Jadwal Shalat Otomatis</h2>
+        <h2 id="judulShalat">Jadwal Shalat Otomatis</h2>
         <p id="infoShalatNext" class="bantuan">Pengingat harian: Subuh, Dzuhur, Asar, Maghrib, Isya.</p>
       </div>
       <div class="daftar-tombol" style="margin:0">
@@ -327,7 +514,7 @@
           <span class="switch-track"></span>
           <span id="shalatStatus" class="switch-label">Nonaktif</span>
         </label>
-        <button id="bukaDetailShalat" type="button">✏️ Detail &amp; Edit Pesan</button>
+        <button id="bukaDetailShalat" type="button">Atur Pesan</button>
       </div>
     </div>
   </section>
@@ -342,7 +529,7 @@
         <h2 id="judulForm">Tambah Pengingat</h2>
         <p>Tentukan jadwal pengiriman pesan rutin ke grup WhatsApp target.</p>
       </div>
-      <button id="tutupForm" type="button">✕ Tutup</button>
+      <button id="tutupForm" type="button">Tutup</button>
     </div>
     <form id="formPengingat">
       <div class="kolom">
@@ -367,7 +554,7 @@
         <div class="kolom-field">
           <label>Jam Pengiriman (Waktu Setempat)</label>
           <div id="reminderTimes" class="times-list"></div>
-          <button id="addReminderTime" type="button">＋ Tambah Jam</button>
+          <button id="addReminderTime" type="button">+ Tambah Jam</button>
           <div class="bantuan">Bisa menambahkan hingga 10 jam dalam satu pengingat.</div>
         </div>
         <div class="kolom-field lebar">
@@ -375,7 +562,7 @@
           <textarea id="isiPengingat" maxlength="10000" required placeholder="Tulis isi pesan. Gunakan @all atau @semua untuk menyebut seluruh anggota grup."></textarea>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; flex-wrap:wrap; gap:8px;">
             <span class="bantuan">AI akan membuat variasi kalimat yang natural saat dikirim agar tidak monoton.</span>
-            <button id="previewVariantBtn" type="button" class="tombol-uji" style="padding:5px 10px; font-size:12.5px">✨ Cek Variasi AI</button>
+            <button id="previewVariantBtn" type="button" class="tombol-uji" style="padding:5px 10px; font-size:12px">Cek Variasi AI</button>
           </div>
           <div id="boxPreviewVariant" class="box-pratinjau-ai"></div>
         </div>
@@ -387,7 +574,7 @@
         </div>
       </div>
       <div class="daftar-tombol">
-        <button class="utama" type="submit">💾 Simpan Pengingat</button>
+        <button class="utama" type="submit">Simpan Pengingat</button>
         <button id="batalForm" type="button">Batal</button>
       </div>
     </form>
@@ -400,7 +587,7 @@
         <h2 id="judulDetailShalat">Pengaturan Jadwal Shalat</h2>
         <p>Atur pesan pengingat untuk tiap waktu shalat hari ini.</p>
       </div>
-      <button class="tutupDialogShalat" type="button">✕ Tutup</button>
+      <button class="tutupDialogShalat" type="button">Tutup</button>
     </div>
     <div class="bantuan" style="margin-bottom:12px">AI memparafrasekan pesan secara santai dan luwes. Jika kuota AI habis, teks di bawah ini yang akan dikirim.</div>
     <div class="kolom-field">
@@ -417,7 +604,7 @@
           <label><input class="waktuShalatPilihan" type="checkbox" value="Maghrib"><span>Maghrib</span></label>
           <label><input class="waktuShalatPilihan" type="checkbox" value="Isha"><span>Isya</span></label>
         </div>
-        <button id="cekJadwalShalat" type="button">🕒 Cek Jam Hari Ini</button>
+        <button id="cekJadwalShalat" type="button">Cek Jam Hari Ini</button>
       </div>
       <div id="pratinjauShalat" class="shalat-result" aria-live="polite" hidden></div>
     </div>
@@ -429,7 +616,7 @@
       <div class="shalat-message"><label for="pesanIsya">Pesan Isya</label><textarea id="pesanIsya" maxlength="10000" required></textarea></div>
     </div>
     <div class="daftar-tombol">
-      <button id="simpanShalat" class="utama" type="button">💾 Simpan Pengaturan Shalat</button>
+      <button id="simpanShalat" class="utama" type="button">Simpan Pengaturan Shalat</button>
       <button class="tutupDialogShalat" type="button">Batal</button>
     </div>
   </dialog>
@@ -441,15 +628,15 @@
         <h2 id="judulPengaturan">Pengaturan AiBot</h2>
         <p>Kelola nomor WhatsApp, grup target, zona waktu lokasi, dan gaya bahasa percakapan AI.</p>
       </div>
-      <button id="tutupPengaturan" type="button">✕ Tutup</button>
+      <button id="tutupPengaturan" type="button">Tutup</button>
     </div>
     <nav class="menu-pengaturan" aria-label="Menu pengaturan">
-      <button id="menuWaBot" class="terpilih" type="button">📱 WhatsApp Bot</button>
-      <button id="menuGrupBot" type="button">👥 Grup Target</button>
-      <button id="menuZonaWaktu" type="button">🌍 Lokasi &amp; Waktu</button>
-      <button id="menuGayaAi" type="button">🎭 Gaya Bahasa AI</button>
-      <button id="menuBackup" type="button">📦 Backup &amp; Impor</button>
-      <button id="menuServerArsip" type="button">📊 Server &amp; Arsip</button>
+      <button id="menuWaBot" class="terpilih" type="button">WhatsApp Bot</button>
+      <button id="menuGrupBot" type="button">Grup Target</button>
+      <button id="menuZonaWaktu" type="button">Lokasi &amp; Waktu</button>
+      <button id="menuGayaAi" type="button">Gaya Bahasa AI</button>
+      <button id="menuBackup" type="button">Backup &amp; Impor</button>
+      <button id="menuServerArsip" type="button">Server &amp; Arsip</button>
     </nav>
     <div id="pesanPengaturan" class="status-pengaturan" role="status" aria-live="polite"></div>
 
@@ -469,7 +656,7 @@
       </details>
       <div class="daftar-tombol">
         <button id="gunakanAkunWa" type="button">Gunakan Akun Ini</button>
-        <button id="tambahAkunWa" class="utama" type="button">＋ Tautkan Nomor Baru</button>
+        <button id="tambahAkunWa" class="utama" type="button">+ Tautkan Nomor Baru</button>
         <button id="lepasAkunWa" class="hapus" type="button">Lepas Nomor Aktif</button>
       </div>
       <p class="bantuan" style="margin-top:10px">Tombol × pada dropdown menghapus riwayat sesi lokal akun tersebut.</p>
@@ -497,7 +684,7 @@
         <input id="kunciGrupBot" type="checkbox">
         <span>Kunci grup target agar perintah <code>!idgrup</code> dari grup lain tidak menggantinya</span>
       </label>
-      <div class="shalat-head" style="margin:12px 0; padding:10px 12px; border:1px solid var(--garis); border-radius:10px; background:#0f1310">
+      <div class="shalat-head" style="margin:12px 0; padding:10px 12px; border:1px solid var(--garis); border-radius:10px; background:var(--surface-soft)">
         <div>
           <strong style="font-size:13.5px">Private Chat Anggota Grup Target</strong>
           <p class="bantuan">Izinkan anggota grup target aktif mengirim DM langsung ke AiBot. Nomor lain diabaikan.</p>
@@ -599,7 +786,7 @@
       <div class="bantuan-bagian" style="margin-top:12px">
         <h3 style="margin-bottom:6px">1. Ekspor (Unduh Backup)</h3>
         <p class="bantuan" style="margin-bottom:10px">API key (<code>.env</code>) dan sesi QR WhatsApp tidak ikut diekspor demi keamanan.</p>
-        <button id="unduhBackup" class="utama" type="button">⬇️ Unduh File Backup (.json)</button>
+        <button id="unduhBackup" class="utama" type="button">Unduh Backup (.json)</button>
       </div>
       <div class="bantuan-bagian" style="margin-top:12px">
         <h3 style="margin-bottom:6px">2. Impor (Pulihkan Backup)</h3>
@@ -616,7 +803,7 @@
           </select>
         </div>
         <div class="daftar-tombol">
-          <button id="tombolImporBackup" class="utama" type="button" disabled>⬆️ Impor Pengaturan</button>
+          <button id="tombolImporBackup" class="utama" type="button" disabled>Impor Pengaturan</button>
         </div>
       </div>
     </section>
@@ -629,38 +816,38 @@
           <p class="bantuan">Pantau pemakaian Disk/RAM VPS secara real-time, backup harian otomatis, dan cari riwayat chat grup.</p>
         </div>
         <div class="daftar-tombol" style="margin:0">
-          <button id="muatUlangServer" type="button">🔄 Muat Ulang</button>
-          <button id="tombolBackupSekarang" class="utama" type="button">💾 Backup Sekarang</button>
+          <button id="muatUlangServer" type="button">Muat Ulang</button>
+          <button id="tombolBackupSekarang" class="utama" type="button">Backup Sekarang</button>
         </div>
       </div>
 
       <div class="metrik-grid">
         <div class="metrik-kartu">
-          <div class="metrik-judul"><span>💾 Penyimpanan Disk VPS</span><span id="diskPersen">-</span></div>
+          <div class="metrik-judul"><span>Disk VPS</span><span id="diskPersen">-</span></div>
           <div class="metrik-nilai" id="diskNilai">Memuat...</div>
           <div class="metrik-bar"><div id="diskBar" class="metrik-isi" style="width:0%"></div></div>
           <div class="bantuan" id="diskDetail">-</div>
         </div>
         <div class="metrik-kartu">
-          <div class="metrik-judul"><span>🧠 Memori (RAM) VPS</span><span id="ramPersen">-</span></div>
+          <div class="metrik-judul"><span>Memori (RAM) VPS</span><span id="ramPersen">-</span></div>
           <div class="metrik-nilai" id="ramNilai">Memuat...</div>
           <div class="metrik-bar"><div id="ramBar" class="metrik-isi" style="width:0%"></div></div>
           <div class="bantuan" id="ramDetail">-</div>
         </div>
         <div class="metrik-kartu">
-          <div class="metrik-judul"><span>📦 Pemakaian Data Bot</span><span id="retensiInfo">-</span></div>
+          <div class="metrik-judul"><span>Data Bot</span><span id="retensiInfo">-</span></div>
           <div class="metrik-nilai" id="totalPesanInfo">-</div>
           <div class="bantuan" id="storageDetail">-</div>
         </div>
         <div class="metrik-kartu">
-          <div class="metrik-judul"><span>🛡️ Backup Otomatis Harian</span><span id="backupStatusLabel">-</span></div>
+          <div class="metrik-judul"><span>Backup Otomatis</span><span id="backupStatusLabel">-</span></div>
           <div class="metrik-nilai" id="backupCountInfo">-</div>
           <div class="bantuan" id="backupDetail">-</div>
         </div>
       </div>
 
       <div class="bantuan-bagian" style="margin-top:12px">
-        <h3 style="margin-bottom:6px">🔎 Arsip &amp; Pencarian Riwayat Chat Grup</h3>
+        <h3 style="margin-bottom:6px">Arsip &amp; Pencarian Riwayat Chat</h3>
         <div id="ringkasanArsipBox" class="shalat-result" style="margin-top:0; margin-bottom:10px" hidden></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap">
           <input id="cariArsipInput" type="search" placeholder="Cari kata kunci chat lama (kosongkan untuk terbaru)..." style="flex:1; min-width:200px">
@@ -679,7 +866,7 @@
         <h2 id="judulBantuan">Panduan Singkat AiBot</h2>
         <p>Cara menggunakan bot WhatsApp dan mengelola dashboard.</p>
       </div>
-      <button id="tutupBantuan" type="button">✕ Tutup</button>
+      <button id="tutupBantuan" type="button">Tutup</button>
     </div>
     <div class="bantuan-grid">
       <section class="bantuan-bagian">
@@ -696,8 +883,8 @@
         <ul>
           <li>Klik <strong>Tambah Pengingat</strong>: pilih hari, jam pengiriman, dan isi pesan.</li>
           <li>Gunakan <code>@all</code> atau <code>@semua</code> untuk menyebut seluruh anggota grup.</li>
-          <li>Klik tombol <strong>🧪 Uji Kirim</strong> di kartu pengingat untuk menguji kirim langsung ke WhatsApp.</li>
-          <li>Gunakan tombol <strong>✨ Cek Variasi AI</strong> untuk melihat variasi parafrase teks.</li>
+          <li>Klik tombol <strong>Uji Kirim</strong> di kartu pengingat untuk menguji kirim langsung ke WhatsApp.</li>
+          <li>Gunakan tombol <strong>Cek Variasi AI</strong> untuk melihat variasi parafrase teks.</li>
         </ul>
       </section>
       <section class="bantuan-bagian">
@@ -908,7 +1095,7 @@
     if (!filtered.length) {
       const msg = reminders.length
         ? 'Tidak ada pengingat yang cocok dengan pencarian / filter ini.'
-        : 'Belum ada pengingat. Klik tombol “＋ Tambah Pengingat” di atas untuk membuat jadwal baru.';
+        : 'Belum ada pengingat. Klik tombol “Tambah” di atas untuk membuat jadwal baru.';
       const emptyDiv = document.createElement('div');
       emptyDiv.className = 'kosong';
       emptyDiv.textContent = msg;
@@ -935,7 +1122,7 @@
         if (nextRun) {
           const nextBadge = document.createElement('span');
           nextBadge.className = 'lencana jadwal-next';
-          nextBadge.textContent = `⏰ Berikutnya: ${nextRun}`;
+          nextBadge.textContent = `Berikutnya: ${nextRun}`;
           badges.append(nextBadge);
         }
       }
@@ -951,11 +1138,11 @@
       const meta = document.createElement('div');
       meta.className = 'metadata';
       const scheduleSpan = document.createElement('span');
-      scheduleSpan.textContent = `📅 Jadwal: ${formatSchedule(reminder.cronExpressions || reminder.cron)}`;
+      scheduleSpan.textContent = `Jadwal: ${formatSchedule(reminder.cronExpressions || reminder.cron)}`;
       meta.append(scheduleSpan);
 
       const tzSpan = document.createElement('span');
-      tzSpan.textContent = `🌐 Zona Waktu: ${formatTimezone(botTimezone)}`;
+      tzSpan.textContent = formatTimezone(botTimezone);
       meta.append(tzSpan);
 
       if (reminder.lastSentAt) {
@@ -975,14 +1162,14 @@
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
-      editBtn.textContent = '✏️ Edit';
+      editBtn.textContent = 'Edit';
       editBtn.addEventListener('click', () => openForm(reminder));
       actions.append(editBtn);
 
       const testBtn = document.createElement('button');
       testBtn.type = 'button';
       testBtn.className = 'tombol-uji';
-      testBtn.textContent = '🧪 Uji Kirim';
+      testBtn.textContent = 'Uji Kirim';
       testBtn.addEventListener('click', () => runTestSend(reminder));
       actions.append(testBtn);
 
@@ -1012,7 +1199,7 @@
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'hapus';
-      delBtn.textContent = '🗑️ Hapus';
+      delBtn.textContent = 'Hapus';
       delBtn.addEventListener('click', () => deleteReminder(reminder));
       actions.append(delBtn);
 
@@ -1027,9 +1214,9 @@
     try {
       showNotice(`Mengirim uji coba "${reminder.name}" ke grup WhatsApp...`);
       const res = await callApi(`/api/reminders/${encodeURIComponent(reminder.id)}/test`, { method: 'POST' });
-      showNotice(`✅ ${res.message || 'Pesan uji coba berhasil terkirim!'}`);
+      showNotice(res.message || 'Pesan uji coba berhasil terkirim.');
     } catch (err) {
-      showNotice(`❌ Gagal uji kirim: ${err.message}`, true);
+      showNotice(`Gagal uji kirim: ${err.message}`, true);
     }
   }
 
@@ -1214,9 +1401,9 @@
         }
       }
       if (nextPrayer) {
-        document.querySelector('#infoShalatNext').textContent = `🕌 Waktu shalat berikutnya: ${nextPrayer.name} pukul ${nextPrayer.time} (${zoneLabels[prayerSettings.timezone] || 'WIB'}). Lokasi: ${prayerSettings.city}.`;
+        document.querySelector('#infoShalatNext').textContent = `Berikutnya: ${nextPrayer.name} pukul ${nextPrayer.time} (${zoneLabels[prayerSettings.timezone] || 'WIB'}) · ${prayerSettings.city}.`;
       } else {
-        document.querySelector('#infoShalatNext').textContent = `🕌 Seluruh jadwal shalat hari ini di ${prayerSettings.city} telah berlalu. Menunggu Subuh besok.`;
+        document.querySelector('#infoShalatNext').textContent = `Seluruh jadwal shalat hari ini di ${prayerSettings.city} sudah lewat. Menunggu Subuh besok.`;
       }
     } catch {
       // Abaikan jika preview gagal
@@ -1383,7 +1570,7 @@
       const statusMap = {
         connecting: 'Sedang menghubungkan ke WhatsApp...',
         qr: 'Pindai QR dengan WhatsApp: Perangkat Tertaut → Tautkan Perangkat.',
-        ready: `✅ WhatsApp terhubung${connection.phone ? ` (+${connection.phone})` : ''}.`,
+        ready: `WhatsApp terhubung${connection.phone ? ` (+${connection.phone})` : ''}.`,
         disconnected: 'WhatsApp terputus. Hubungkan kembali.',
         error: 'Autentikasi gagal. Periksa sesi di terminal.'
       };
@@ -1490,9 +1677,9 @@
     box.textContent = 'Sedang meminta AI memparafrasekan teks...';
     try {
       const res = await callApi('/api/reminders/preview-variant', { method: 'POST', body: JSON.stringify({ text }) });
-      box.textContent = `✨ Contoh variasi AI saat dikirim:\n"${res.variant}"`;
+      box.textContent = `Contoh variasi AI:\n"${res.variant}"`;
     } catch (err) {
-      box.textContent = `⚠️ Gagal menghasilkan variasi: ${err.message}`;
+      box.textContent = `Gagal menghasilkan variasi: ${err.message}`;
     }
   });
 
@@ -1613,7 +1800,7 @@
         const meta = document.createElement('div');
         meta.className = 'arsip-meta';
         const sender = document.createElement('strong');
-        sender.textContent = item.fromBot ? '🤖 AiBot' : item.senderName;
+        sender.textContent = item.fromBot ? 'AiBot' : item.senderName;
         const time = document.createElement('span');
         time.textContent = new Date(item.sentAt).toLocaleString('id-ID', { timeZone: botTimezone });
         meta.append(sender, time);
@@ -1922,6 +2109,55 @@
     document.querySelector('#filterNonaktif').classList.toggle('aktif', f === 'nonaktif');
     renderReminders();
   }
+
+  // TEMA GELAP / TERANG (mengikuti sistem secara default, override disimpan hanya bila berbeda)
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function getStoredTheme() {
+    try {
+      const value = localStorage.getItem('color-scheme');
+      return value === 'light' || value === 'dark' ? value : null;
+    } catch { return null; }
+  }
+
+  function getResolvedTheme() {
+    return getStoredTheme() || (darkMediaQuery.matches ? 'dark' : 'light');
+  }
+
+  function syncThemeUi() {
+    const resolved = getResolvedTheme();
+    const isDark = resolved === 'dark';
+    const toggleBtn = document.querySelector('#toggleTema');
+    toggleBtn.setAttribute('aria-checked', String(isDark));
+    toggleBtn.title = isDark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap';
+    document.querySelector('#temaIkon').innerHTML = isDark
+      ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+      : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+    document.querySelector('#temaLabel').textContent = isDark ? 'Gelap' : 'Terang';
+  }
+
+  document.querySelector('#toggleTema').addEventListener('click', () => {
+    const target = getResolvedTheme() === 'dark' ? 'light' : 'dark';
+    const systemScheme = darkMediaQuery.matches ? 'dark' : 'light';
+    try {
+      if (target === systemScheme) localStorage.removeItem('color-scheme');
+      else localStorage.setItem('color-scheme', target);
+    } catch { /* Tetap terapkan tema meski localStorage tidak tersedia */ }
+    colorSchemeMeta.content = target === systemScheme ? 'light dark' : target;
+    syncThemeUi();
+  });
+
+  window.addEventListener('storage', event => {
+    if (event.key !== 'color-scheme') return;
+    colorSchemeMeta.content = event.newValue === 'light' || event.newValue === 'dark'
+      ? event.newValue : 'light dark';
+    syncThemeUi();
+  });
+  darkMediaQuery.addEventListener('change', () => {
+    if (!getStoredTheme()) syncThemeUi();
+  });
+  syncThemeUi();
 
   // INISIALISASI
   void loadReminders();
