@@ -195,3 +195,33 @@ test('BaileysClient.isGroupMember mencocokkan PN/LID, memakai cache, dan mereset
   assert.equal(normalizedDm.remoteJidAlt, '628111@s.whatsapp.net');
   await client.destroy();
 });
+
+test('BaileysClient mengabaikan status@broadcast dan mencoba reconnect saat badSession (500)', async () => {
+  const { makeSocket, calls, sockets } = createFakeSocketFactory();
+  const client = new BaileysClient('test', '.wa_auth', {
+    makeSocket,
+    reconnectDelayMs: 10,
+    fetchWaWebVersion: async () => ({ version: [2, 3000, 1056877668], isLatest: true }),
+    fetchBaileysVersion: async () => ({ version: [2, 3000, 1056491763], isLatest: true })
+  });
+  client.authState = { creds: {}, keys: {} };
+  client.saveCreds = () => {};
+
+  const events = [];
+  client.on('disconnected', reason => events.push(`disconnected:${reason}`));
+  client.on('auth_failure', reason => events.push(`auth_failure:${reason}`));
+
+  await client.connect();
+  assert.equal(calls[0].shouldIgnoreJid('status@broadcast'), true);
+  assert.equal(calls[0].shouldIgnoreJid('120363@g.us'), false);
+
+  sockets[0].ev.emit('connection.update', {
+    connection: 'close',
+    lastDisconnect: { error: { output: { statusCode: DisconnectReason.badSession } } }
+  });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(events, ['disconnected:500']);
+  await client.destroy();
+});

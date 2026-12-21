@@ -193,6 +193,7 @@ export class BaileysClient extends EventEmitter {
     this.cachedVersion = null;
     this.cachedVersionAt = 0;
     this.versionFailures = 0;
+    this.badSessionFailures = 0;
     this.groupMembersCache = new Map();
     this.groupMembersCacheMs = options.groupMembersCacheMs ?? GROUP_MEMBERS_CACHE_MS;
     this.makeSocket = options.makeSocket || makeWASocket;
@@ -253,7 +254,9 @@ export class BaileysClient extends EventEmitter {
       logger: whatsappLogger,
       // Riwayat penuh tidak diperlukan; sinkronisasi awal tetap penting untuk peta ID @lid.
       syncFullHistory: false,
-      markOnlineOnConnect: false
+      markOnlineOnConnect: false,
+      // Abaikan Status/Story WhatsApp agar tidak memicu stream:error ack class="status".
+      shouldIgnoreJid: jid => jid === 'status@broadcast'
     });
     this.socket = socket;
     if (previousSocket && previousSocket !== socket) {
@@ -287,6 +290,7 @@ export class BaileysClient extends EventEmitter {
       }
       if (update.connection === 'open') {
         this.versionFailures = 0;
+        this.badSessionFailures = 0;
         const jid = jidNormalizedUser(socket.user?.id || '');
         this.info = { wid: { _serialized: jid, user: jid.split('@')[0] } };
         this.emit('ready');
@@ -294,8 +298,22 @@ export class BaileysClient extends EventEmitter {
       if (update.connection !== 'close') return;
       this.info = null;
       const reason = update.lastDisconnect?.error?.output?.statusCode;
-      if (reason === DisconnectReason.loggedOut || reason === DisconnectReason.badSession) {
-        this.emit('auth_failure');
+      if (reason === DisconnectReason.loggedOut) {
+        this.emit('auth_failure', reason);
+        return;
+      }
+      if (reason === DisconnectReason.badSession) {
+        this.badSessionFailures += 1;
+        // Stream error sementara (mis. ack status) kadang dilaporkan sebagai 500; coba reconnect dulu.
+        if (this.badSessionFailures > 3) {
+          this.emit('auth_failure', reason);
+          return;
+        }
+        const retryDelayMs = Math.min(this.reconnectDelayMs * this.badSessionFailures, 15000);
+        this.emit('disconnected', reason);
+        this.reconnectTimer = setTimeout(() => {
+          if (!this.destroyed && this.socket === socket) void this.connect();
+        }, retryDelayMs);
         return;
       }
       if (reason === DisconnectReason.restartRequired) {

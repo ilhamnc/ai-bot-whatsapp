@@ -103,10 +103,10 @@ export function createWhatsAppConnectionManager(onReady) {
       setConnectionState('disconnected');
       console.warn('WhatsApp terputus:', reason);
     });
-    nextClient.on('auth_failure', () => {
+    nextClient.on('auth_failure', reason => {
       if (client !== nextClient) return;
       setConnectionState('error');
-      console.error('Autentikasi WhatsApp gagal.');
+      console.error(`Autentikasi WhatsApp gagal (${reason || 'tidak diketahui'}).`);
     });
 
     attachMessageRoutes(nextClient, () => ready && client === nextClient);
