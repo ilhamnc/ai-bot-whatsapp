@@ -7,7 +7,14 @@ import { stateDir } from '../config.js';
 import { createBlindIndex, createPrivateIdentifier, decryptText, encryptText, isEncrypted, tokenizeForSearch } from '../services/encryptionService.js';
 import { generateWithFallback } from '../services/aiService.js';
 
-const CHAT_HISTORY_TTL_MS = 21 * 24 * 60 * 60 * 1000;
+const DEFAULT_CHAT_HISTORY_TTL_DAYS = 90;
+function resolveChatHistoryTtlDays() {
+  const parsed = Number.parseInt(process.env.CHAT_HISTORY_TTL_DAYS || '', 10);
+  if (!Number.isFinite(parsed) || parsed < 7) return DEFAULT_CHAT_HISTORY_TTL_DAYS;
+  return Math.min(3650, parsed);
+}
+const CHAT_HISTORY_TTL_DAYS = resolveChatHistoryTtlDays();
+const CHAT_HISTORY_TTL_MS = CHAT_HISTORY_TTL_DAYS * 24 * 60 * 60 * 1000;
 const CHAT_HISTORY_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const RECENT_GROUP_MESSAGES = 50;
 const GROUP_SUMMARY_TRIGGER_BUFFER = 40;
@@ -364,16 +371,75 @@ export function getRelevantGroupHistory(groupId, question, excludeMessageId = ''
   return selected.reverse().map(({ role, text }) => ({ role, text }));
 }
 
+export function getChatHistoryRetentionDays() {
+  return CHAT_HISTORY_TTL_DAYS;
+}
+
 export function getChatHistoryStats(groupId) {
   const result = database.prepare(`
     SELECT COUNT(*) AS message_count, MIN(sent_at) AS first_message_at, MAX(sent_at) AS last_message_at
     FROM chat_messages WHERE group_id = ?
   `).get(groupId);
+  const summaryState = getGroupSummaryState.get(groupId);
   return {
     messageCount: Number(result.message_count || 0),
     firstMessageAt: result.first_message_at ? Number(result.first_message_at) : null,
-    lastMessageAt: result.last_message_at ? Number(result.last_message_at) : null
+    lastMessageAt: result.last_message_at ? Number(result.last_message_at) : null,
+    summaryUpdatedAt: summaryState?.updated_at ? Number(summaryState.updated_at) : null,
+    retentionDays: CHAT_HISTORY_TTL_DAYS
   };
+}
+
+export function searchGroupChatHistory(groupId, query = '', limit = 30) {
+  if (!groupId) return { summary: '', messages: [] };
+  const safeLimit = Math.max(1, Math.min(100, Number.parseInt(limit, 10) || 30));
+  const summary = getGroupChatSummary(groupId);
+  const cleanQuery = String(query || '').trim();
+  let rows = [];
+  if (!cleanQuery) {
+    rows = database.prepare(`
+      SELECT message_id, sender_key, sender_name, content, message_type, from_bot, sent_at
+      FROM chat_messages
+      WHERE group_id = ?
+      ORDER BY sent_at DESC, id DESC
+      LIMIT ?
+    `).all(groupId, safeLimit);
+  } else {
+    const keywords = questionKeywords(cleanQuery);
+    if (keywords.length) {
+      const hashes = keywords.map(createBlindIndex);
+      rows = searchMessagesByTerms.all(
+        groupId, '', ...hashes,
+        ...Array(8 - hashes.length).fill('')
+      ).slice(0, safeLimit);
+    } else {
+      // Fallback untuk kata kunci pendek (1-2 karakter) dengan filter langsung pada hasil terbaru.
+      const needle = cleanQuery.toLocaleLowerCase('id-ID');
+      rows = database.prepare(`
+        SELECT message_id, sender_key, sender_name, content, message_type, from_bot, sent_at
+        FROM chat_messages
+        WHERE group_id = ?
+        ORDER BY sent_at DESC, id DESC
+        LIMIT 300
+      `).all(groupId).filter(row => decryptText(row.content).toLocaleLowerCase('id-ID').includes(needle)).slice(0, safeLimit);
+    }
+  }
+  const messages = rows.map(row => ({
+    id: row.message_id,
+    senderName: row.from_bot ? 'AiBot' : decryptText(row.sender_name),
+    fromBot: Boolean(row.from_bot),
+    content: decryptText(row.content),
+    sentAt: Number(row.sent_at)
+  }));
+  return { summary, messages };
+}
+
+export function createChatHistorySnapshot(destinationFile) {
+  const targetPath = path.resolve(destinationFile);
+  if (fs.existsSync(targetPath)) fs.rmSync(targetPath, { force: true });
+  const escaped = targetPath.replace(/'/g, "''");
+  database.exec(`VACUUM INTO '${escaped}'`);
+  return targetPath;
 }
 
 export function clearGroupChatHistory(groupId) {

@@ -262,9 +262,22 @@
     .akun-pilih { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; font-size: 13px; }
     .akun-hapus { flex: 0 0 40px; color: var(--merah); font-size: 18px; }
 
+    .metrik-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .metrik-kartu { background: #0f1310; border: 1px solid var(--garis); border-radius: 10px; padding: 11px 13px; }
+    .metrik-judul { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--redup); margin-bottom: 6px; gap: 8px; }
+    .metrik-nilai { font-size: 16px; font-weight: 700; color: var(--teks); }
+    .metrik-bar { height: 7px; border-radius: 999px; background: #1e2620; overflow: hidden; margin: 7px 0 5px; }
+    .metrik-isi { height: 100%; border-radius: 999px; background: var(--hijau); transition: width .25s ease; }
+    .metrik-isi.waspada { background: var(--kuning); }
+    .metrik-isi.tinggi { background: var(--merah); }
+    .arsip-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 290px; overflow: auto; }
+    .arsip-item { background: #0f1310; border: 1px solid var(--garis); border-radius: 9px; padding: 9px 11px; font-size: 13px; }
+    .arsip-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--redup); margin-bottom: 4px; }
+    .arsip-isi { white-space: pre-wrap; overflow-wrap: anywhere; color: #dbe4dd; }
+
     @media(max-width: 660px) {
       header { flex-direction: column; }
-      .kolom, .shalat-messages, .bantuan-grid { grid-template-columns: 1fr; }
+      .kolom, .shalat-messages, .bantuan-grid, .metrik-grid { grid-template-columns: 1fr; }
       .lebar { grid-column: auto; }
       .kartu, .panel-form { padding: 13px; }
       .koneksi { flex-direction: column; align-items: flex-start; }
@@ -436,6 +449,7 @@
       <button id="menuZonaWaktu" type="button">🌍 Lokasi &amp; Waktu</button>
       <button id="menuGayaAi" type="button">🎭 Gaya Bahasa AI</button>
       <button id="menuBackup" type="button">📦 Backup &amp; Impor</button>
+      <button id="menuServerArsip" type="button">📊 Server &amp; Arsip</button>
     </nav>
     <div id="pesanPengaturan" class="status-pengaturan" role="status" aria-live="polite"></div>
 
@@ -604,6 +618,56 @@
         <div class="daftar-tombol">
           <button id="tombolImporBackup" class="utama" type="button" disabled>⬆️ Impor Pengaturan</button>
         </div>
+      </div>
+    </section>
+
+    <!-- PANEL 6: STATUS SERVER, BACKUP OTOMATIS & ARSIP CHAT -->
+    <section id="panelServerArsip" class="pengaturan-bagian" aria-labelledby="judulServerArsip" hidden>
+      <div class="kepala-kartu" style="align-items:center; flex-wrap:wrap">
+        <div>
+          <h3 id="judulServerArsip" style="margin-bottom:2px">Status Server &amp; Arsip Chat</h3>
+          <p class="bantuan">Pantau pemakaian Disk/RAM VPS secara real-time, backup harian otomatis, dan cari riwayat chat grup.</p>
+        </div>
+        <div class="daftar-tombol" style="margin:0">
+          <button id="muatUlangServer" type="button">🔄 Muat Ulang</button>
+          <button id="tombolBackupSekarang" class="utama" type="button">💾 Backup Sekarang</button>
+        </div>
+      </div>
+
+      <div class="metrik-grid">
+        <div class="metrik-kartu">
+          <div class="metrik-judul"><span>💾 Penyimpanan Disk VPS</span><span id="diskPersen">-</span></div>
+          <div class="metrik-nilai" id="diskNilai">Memuat...</div>
+          <div class="metrik-bar"><div id="diskBar" class="metrik-isi" style="width:0%"></div></div>
+          <div class="bantuan" id="diskDetail">-</div>
+        </div>
+        <div class="metrik-kartu">
+          <div class="metrik-judul"><span>🧠 Memori (RAM) VPS</span><span id="ramPersen">-</span></div>
+          <div class="metrik-nilai" id="ramNilai">Memuat...</div>
+          <div class="metrik-bar"><div id="ramBar" class="metrik-isi" style="width:0%"></div></div>
+          <div class="bantuan" id="ramDetail">-</div>
+        </div>
+        <div class="metrik-kartu">
+          <div class="metrik-judul"><span>📦 Pemakaian Data Bot</span><span id="retensiInfo">-</span></div>
+          <div class="metrik-nilai" id="totalPesanInfo">-</div>
+          <div class="bantuan" id="storageDetail">-</div>
+        </div>
+        <div class="metrik-kartu">
+          <div class="metrik-judul"><span>🛡️ Backup Otomatis Harian</span><span id="backupStatusLabel">-</span></div>
+          <div class="metrik-nilai" id="backupCountInfo">-</div>
+          <div class="bantuan" id="backupDetail">-</div>
+        </div>
+      </div>
+
+      <div class="bantuan-bagian" style="margin-top:12px">
+        <h3 style="margin-bottom:6px">🔎 Arsip &amp; Pencarian Riwayat Chat Grup</h3>
+        <div id="ringkasanArsipBox" class="shalat-result" style="margin-top:0; margin-bottom:10px" hidden></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <input id="cariArsipInput" type="search" placeholder="Cari kata kunci chat lama (kosongkan untuk terbaru)..." style="flex:1; min-width:200px">
+          <button id="tombolCariArsip" class="utama" type="button">Cari</button>
+        </div>
+        <div id="hasilArsipStatus" class="bantuan" style="margin-top:6px"></div>
+        <div id="hasilArsipList" class="arsip-list"></div>
       </div>
     </section>
   </dialog>
@@ -1379,14 +1443,20 @@
     document.querySelector('#panelZonaWaktu').hidden = menu !== 'zone';
     document.querySelector('#panelGayaAi').hidden = menu !== 'style';
     document.querySelector('#panelBackup').hidden = menu !== 'backup';
+    document.querySelector('#panelServerArsip').hidden = menu !== 'server';
     document.querySelector('#menuWaBot').classList.toggle('terpilih', menu === 'wa');
     document.querySelector('#menuGrupBot').classList.toggle('terpilih', menu === 'groups');
     document.querySelector('#menuZonaWaktu').classList.toggle('terpilih', menu === 'zone');
     document.querySelector('#menuGayaAi').classList.toggle('terpilih', menu === 'style');
     document.querySelector('#menuBackup').classList.toggle('terpilih', menu === 'backup');
+    document.querySelector('#menuServerArsip').classList.toggle('terpilih', menu === 'server');
     settingsNotice('');
     if (menu === 'groups') void loadGroupSettings();
     if (menu === 'style') void loadAiStyleSettings();
+    if (menu === 'server') {
+      void loadSystemStatus();
+      void searchChatArchive('');
+    }
     if (menu === 'zone' && prayerSettings) {
       document.querySelector('#shalatNegara').value = prayerSettings.country;
       populateCities(prayerSettings.country, prayerSettings.city, prayerSettings.timezone);
@@ -1454,6 +1524,136 @@
   document.querySelector('#menuZonaWaktu').addEventListener('click', () => showSettingsMenu('zone'));
   document.querySelector('#menuGayaAi').addEventListener('click', () => showSettingsMenu('style'));
   document.querySelector('#menuBackup').addEventListener('click', () => showSettingsMenu('backup'));
+  document.querySelector('#menuServerArsip').addEventListener('click', () => showSettingsMenu('server'));
+
+  function formatBytes(bytes) {
+    const value = Number(bytes || 0);
+    if (value < 1024) return `${value} B`;
+    if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KB`;
+    if (value < 1024 ** 3) return `${(value / (1024 ** 2)).toFixed(1)} MB`;
+    return `${(value / (1024 ** 3)).toFixed(2)} GB`;
+  }
+
+  function formatUptime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds || 0)));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    if (days > 0) return `${days}h ${hours}j ${mins}m`;
+    if (hours > 0) return `${hours}j ${mins}m`;
+    return `${mins}m`;
+  }
+
+  function setBarProgress(element, percent) {
+    const safePercent = Math.max(0, Math.min(100, Number(percent || 0)));
+    element.style.width = `${safePercent}%`;
+    element.classList.toggle('tinggi', safePercent >= 85);
+    element.classList.toggle('waspada', safePercent >= 70 && safePercent < 85);
+  }
+
+  async function loadSystemStatus() {
+    try {
+      const data = await callApi('/api/system/status');
+      if (data.disk) {
+        document.querySelector('#diskPersen').textContent = `${data.disk.usedPercent}%`;
+        document.querySelector('#diskNilai').textContent = `${formatBytes(data.disk.usedBytes)} / ${formatBytes(data.disk.totalBytes)}`;
+        document.querySelector('#diskDetail').textContent = `Tersisa ${formatBytes(data.disk.freeBytes)} · Host: ${data.hostname}`;
+        setBarProgress(document.querySelector('#diskBar'), data.disk.usedPercent);
+      } else {
+        document.querySelector('#diskPersen').textContent = '-';
+        document.querySelector('#diskNilai').textContent = 'Tidak terbaca';
+        document.querySelector('#diskDetail').textContent = '';
+      }
+      document.querySelector('#ramPersen').textContent = `${data.memory.usedPercent}%`;
+      document.querySelector('#ramNilai').textContent = `${formatBytes(data.memory.usedBytes)} / ${formatBytes(data.memory.totalBytes)}`;
+      document.querySelector('#ramDetail').textContent = `Bot RSS: ${formatBytes(data.memory.processRssBytes)} · Uptime VPS: ${formatUptime(data.uptimeSeconds)} · Load: ${data.loadAverage}`;
+      setBarProgress(document.querySelector('#ramBar'), data.memory.usedPercent);
+
+      const archive = data.archive || {};
+      document.querySelector('#retensiInfo').textContent = `Retensi ${archive.retentionDays || 90} hari`;
+      document.querySelector('#totalPesanInfo').textContent = `${Number(archive.messageCount || 0).toLocaleString('id-ID')} pesan`;
+      document.querySelector('#storageDetail').textContent = `DB: ${formatBytes(data.storage.chatDbBytes)} · State: ${formatBytes(data.storage.stateBytes)} · Auth WA: ${formatBytes(data.storage.authBytes)}`;
+
+      const backup = data.backup || {};
+      document.querySelector('#backupStatusLabel').textContent = backup.enabled ? 'Aktif (03:15 WIB)' : 'Nonaktif';
+      document.querySelector('#backupCountInfo').textContent = `${backup.count || 0} snapshot (${formatBytes(backup.totalBytes)})`;
+      document.querySelector('#backupDetail').textContent = backup.latest?.createdAt
+        ? `Terakhir: ${new Date(backup.latest.createdAt).toLocaleString('id-ID', { timeZone: botTimezone })} · Simpan ${backup.retentionDays} hari`
+        : `Belum ada snapshot · Simpan ${backup.retentionDays || 14} hari`;
+    } catch (err) {
+      settingsNotice(err.message, true);
+    }
+  }
+
+  async function searchChatArchive(query) {
+    const statusEl = document.querySelector('#hasilArsipStatus');
+    const listEl = document.querySelector('#hasilArsipList');
+    const summaryEl = document.querySelector('#ringkasanArsipBox');
+    statusEl.textContent = 'Memuat arsip...';
+    listEl.replaceChildren();
+    try {
+      const data = await callApi(`/api/history/search?q=${encodeURIComponent(query || '')}&limit=30`);
+      if (data.summary) {
+        summaryEl.hidden = false;
+        summaryEl.textContent = `Ringkasan topik grup: ${data.summary}`;
+      } else {
+        summaryEl.hidden = true;
+      }
+      if (!data.targetGroup) {
+        statusEl.textContent = 'Grup target belum dipilih.';
+        return;
+      }
+      const items = data.messages || [];
+      statusEl.textContent = query
+        ? `Ditemukan ${items.length} pesan untuk "${query}".`
+        : `Menampilkan ${items.length} pesan terbaru di grup target.`;
+      for (const item of items) {
+        const card = document.createElement('div');
+        card.className = 'arsip-item';
+        const meta = document.createElement('div');
+        meta.className = 'arsip-meta';
+        const sender = document.createElement('strong');
+        sender.textContent = item.fromBot ? '🤖 AiBot' : item.senderName;
+        const time = document.createElement('span');
+        time.textContent = new Date(item.sentAt).toLocaleString('id-ID', { timeZone: botTimezone });
+        meta.append(sender, time);
+        const body = document.createElement('div');
+        body.className = 'arsip-isi';
+        body.textContent = item.content;
+        card.append(meta, body);
+        listEl.append(card);
+      }
+    } catch (err) {
+      statusEl.textContent = err.message;
+    }
+  }
+
+  document.querySelector('#muatUlangServer').addEventListener('click', () => {
+    void loadSystemStatus();
+    void searchChatArchive(document.querySelector('#cariArsipInput').value.trim());
+  });
+  document.querySelector('#tombolBackupSekarang').addEventListener('click', async () => {
+    const btn = document.querySelector('#tombolBackupSekarang');
+    btn.disabled = true;
+    try {
+      const res = await callApi('/api/backup/snapshot', { method: 'POST', body: JSON.stringify({}) });
+      settingsNotice(`Snapshot "${res.snapshot.name}" berhasil disimpan (${formatBytes(res.snapshot.totalBytes)}).`);
+      await loadSystemStatus();
+    } catch (err) {
+      settingsNotice(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  document.querySelector('#tombolCariArsip').addEventListener('click', () => {
+    void searchChatArchive(document.querySelector('#cariArsipInput').value.trim());
+  });
+  document.querySelector('#cariArsipInput').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void searchChatArchive(event.target.value.trim());
+    }
+  });
 
   let pendingBackupData = null;
   document.querySelector('#unduhBackup').addEventListener('click', async () => {

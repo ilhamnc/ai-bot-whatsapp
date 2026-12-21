@@ -1,7 +1,7 @@
 // Menyediakan dokumentasi, potongan source yang relevan, dan status reminder aktif untuk Q&A sistem.
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP_DIR } from '../config.js';
+import { APP_DIR, stateDir } from '../config.js';
 import { getPrayerReminderSettings, getReminders, state } from '../models/reminderModel.js';
 
 const PROJECT_QUESTION = /\b(aibot|ai\s*bot|bot ini|bot whatsapp|bot-ai-whatsapp|sistem|project|repo|fitur|fungsi\w*|kegunaan|kode|program|source|implementasi|alur|cara kerja|dashboard|pengingat|reminder|jadwal|shalat|salat|sholat|subuh|fajr|dzuhur|zuhur|dhuhr|asar|asr|maghrib|isya|isha|memori|arsip|riwayat chat|perintah|command|schedule|status|testreminder|testkirim|resetai|hapusriwayat|daftarbot|grup target|whatsapp bot)\b/i;
@@ -173,6 +173,39 @@ function getLiveReminderContext(reminders = getReminders()) {
   return lines.join('\n');
 }
 
+const MAX_EXTRA_KNOWLEDGE_BYTES = 8000;
+
+function getExtraKnowledgeNotes(question) {
+  const knowledgeDir = path.join(stateDir, 'knowledge');
+  let entries;
+  try { entries = fs.readdirSync(knowledgeDir, { withFileTypes: true }); }
+  catch { return ''; }
+  const terms = [...new Set((String(question || '').toLocaleLowerCase('id-ID').match(/[a-z0-9_]{3,}/g) || []))];
+  const scored = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !/\.(?:md|txt)$/i.test(entry.name)) continue;
+    const fullPath = path.join(knowledgeDir, entry.name);
+    let content = '';
+    try {
+      const stat = fs.statSync(fullPath);
+      if (stat.size > 100_000) continue;
+      content = fs.readFileSync(fullPath, 'utf8');
+    } catch { continue; }
+    const lowerName = entry.name.toLocaleLowerCase('id-ID');
+    const lowerContent = content.toLocaleLowerCase('id-ID');
+    const score = terms.reduce((sum, term) => sum + (lowerName.includes(term) ? 5 : 0) + (lowerContent.includes(term) ? 1 : 0), 0);
+    if (score > 0 || entries.length <= 3) scored.push({ name: entry.name, content, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  let combined = '';
+  for (const item of scored.slice(0, 4)) {
+    const chunk = `### ${item.name}\n${truncate(item.content, 2500)}\n\n`;
+    if (combined.length + chunk.length > MAX_EXTRA_KNOWLEDGE_BYTES) break;
+    combined += chunk;
+  }
+  return combined.trim();
+}
+
 export function getProjectKnowledgeContext(question, recentTurns = []) {
   const reminders = getReminders();
   const mentionsConfiguredReminder = text => reminders.some(reminder => {
@@ -184,7 +217,8 @@ export function getProjectKnowledgeContext(question, recentTurns = []) {
     .slice(-2).map(turn => String(turn.text || '').replace(/^\[ANGGOTA:[^\]]+\]\s[^:]+:\s*/, ''));
   const followsProjectQuestion = /\b(itu|ini|tadi|sebelumnya|jelasin|jelaskan|detail|lanjut|gimana|bagaimana|kenapa|maksudnya)\b/i.test(question)
     && recentProjectQuestions.some(previousQuestion => PROJECT_QUESTION.test(previousQuestion) || mentionsConfiguredReminder(previousQuestion));
-  if (!PROJECT_QUESTION.test(question) && !followsProjectQuestion && !mentionsConfiguredReminder(question)) return '';
+  const extraNotes = getExtraKnowledgeNotes(question);
+  if (!PROJECT_QUESTION.test(question) && !followsProjectQuestion && !mentionsConfiguredReminder(question) && !extraNotes) return '';
   const effectiveQuestion = `${question}\n${recentProjectQuestions.join('\n')}`;
   const documentation = readProjectFile('README.md');
   const sections = [
@@ -194,6 +228,7 @@ export function getProjectKnowledgeContext(question, recentTurns = []) {
     `Indeks modul dan fungsi source yang tersedia:\n${truncate(getProjectSourceCatalog(), 6000) || '(indeks source tidak tersedia)'}`,
     getLiveReminderContext(reminders)
   ];
+  if (extraNotes) sections.push(`Catatan tambahan grup/proyek:\n${extraNotes}`);
   const sourceFiles = selectCodeFiles(effectiveQuestion);
   const sourceLimit = CODE_QUESTION.test(effectiveQuestion) ? 5 : 2;
   for (const relativePath of sourceFiles.slice(0, sourceLimit)) {

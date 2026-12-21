@@ -23,6 +23,7 @@ const [
   { AI_PROVIDER_NAME },
   { syncReminderSchedules },
   { notifyGroupIfUpdated },
+  { startAutoBackupSchedule, stopAutoBackupSchedule },
   { createWhatsAppConnectionManager },
   { createDashboardServer }
 ] = await Promise.all([
@@ -32,6 +33,7 @@ const [
   import('./src/services/aiService.js'),
   import('./src/services/reminderScheduler.js'),
   import('./src/services/updateNoticeService.js'),
+  import('./src/services/autoBackupService.js'),
   import('./src/services/whatsappConnectionService.js'),
   import('./src/routes/dashboardRoutes.js')
 ]);
@@ -76,6 +78,7 @@ async function shutdown(signal) {
   if (isStopping) return;
   isStopping = true;
   console.log(`Menghentikan bot (${signal})...`);
+  try { stopAutoBackupSchedule(); } catch (error) { console.warn('Gagal menghentikan backup otomatis:', error.message); }
   try { await connectionManager.stop(); } catch (error) { console.warn('Gagal menutup WhatsApp:', error.message); }
   try { closeChatHistoryDatabase(); } catch (error) { console.warn('Gagal menutup arsip chat:', error.message); }
   dashboardServer.close(() => process.exit(0));
@@ -84,4 +87,5 @@ process.once('SIGINT', () => { void shutdown('SIGINT'); });
 process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
 
 console.log(`Menyalakan bot... Zona waktu jadwal: ${getPrayerReminderSettings().timezone}.`);
+startAutoBackupSchedule();
 void connectionManager.start().catch(error => console.error('Gagal memulai WhatsApp:', error));

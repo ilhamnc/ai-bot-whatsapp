@@ -1,11 +1,16 @@
 // Controller dashboard: menyajikan halaman lokal dan API untuk mengelola reminder.
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getGroupSettings, importGroupSettings, registerGroupFromCommand, updateGroupName, updateGroupSettings } from '../models/botSettingsModel.js';
+import { authDir, stateDir } from '../config.js';
+import { getGroupSettings, getTargetGroup, importGroupSettings, registerGroupFromCommand, updateGroupName, updateGroupSettings } from '../models/botSettingsModel.js';
 import {
   createReminder, createReminderVariant, deleteReminder, getPrayerReminderSettings, getReminders,
   importReminders, savePrayerReminderSettings, saveState, state, testSendSpecificReminder, updateReminder
 } from '../models/reminderModel.js';
+import { getChatHistoryRetentionDays, getChatHistoryStats, searchGroupChatHistory } from '../models/chatHistoryModel.js';
+import { getBackupStatus, getDirectorySizeBytes, runAutoBackup } from '../services/autoBackupService.js';
 import { previewPrayerTimes } from '../services/prayerReminderService.js';
 import { getAiStyleSettings, saveAiStyleSettings } from '../models/aiStyleModel.js';
 
@@ -160,6 +165,76 @@ export async function handleDashboardRequest(request, response, syncSchedules, g
     } catch (error) {
       return respond(response, 400, { error: error.message });
     }
+  }
+  if (request.method === 'POST' && url.pathname === '/api/backup/snapshot') {
+    try {
+      const snapshot = runAutoBackup();
+      return respond(response, 200, { success: true, snapshot, status: getBackupStatus() });
+    } catch (error) {
+      return respond(response, 400, { error: error.message });
+    }
+  }
+  if (request.method === 'GET' && url.pathname === '/api/system/status') {
+    const totalMemBytes = os.totalmem();
+    const freeMemBytes = os.freemem();
+    const usedMemBytes = Math.max(0, totalMemBytes - freeMemBytes);
+    let disk = null;
+    try {
+      const stats = fs.statfsSync(stateDir);
+      const totalBytes = Number(stats.blocks) * Number(stats.bsize);
+      const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+      const usedBytes = Math.max(0, totalBytes - freeBytes);
+      disk = {
+        totalBytes,
+        usedBytes,
+        freeBytes,
+        usedPercent: totalBytes > 0 ? Math.round((usedBytes / totalBytes) * 1000) / 10 : 0
+      };
+    } catch {
+      disk = null;
+    }
+    const dbFile = path.join(stateDir, 'chat-history.sqlite');
+    let chatDbBytes = 0;
+    for (const candidate of [dbFile, `${dbFile}-wal`, `${dbFile}-shm`]) {
+      try { chatDbBytes += fs.statSync(candidate).size; } catch { /* file belum ada */ }
+    }
+    const targetGroup = getTargetGroup();
+    const archive = targetGroup
+      ? getChatHistoryStats(targetGroup)
+      : { messageCount: 0, firstMessageAt: null, lastMessageAt: null, summaryUpdatedAt: null, retentionDays: getChatHistoryRetentionDays() };
+    return respond(response, 200, {
+      timestamp: new Date().toISOString(),
+      hostname: os.hostname(),
+      uptimeSeconds: Math.floor(os.uptime()),
+      processUptimeSeconds: Math.floor(process.uptime()),
+      loadAverage: Math.round((os.loadavg()[0] || 0) * 100) / 100,
+      memory: {
+        totalBytes: totalMemBytes,
+        usedBytes: usedMemBytes,
+        freeBytes: freeMemBytes,
+        usedPercent: totalMemBytes > 0 ? Math.round((usedMemBytes / totalMemBytes) * 1000) / 10 : 0,
+        processRssBytes: process.memoryUsage().rss
+      },
+      disk,
+      storage: {
+        stateBytes: getDirectorySizeBytes(stateDir, { excludeNames: ['backups'] }),
+        authBytes: getDirectorySizeBytes(authDir),
+        chatDbBytes
+      },
+      archive,
+      backup: getBackupStatus(),
+      knowledgeDir: path.join(stateDir, 'knowledge')
+    });
+  }
+  if (request.method === 'GET' && url.pathname === '/api/history/search') {
+    const query = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+    const limit = Number.parseInt(url.searchParams.get('limit') || '30', 10) || 30;
+    const targetGroup = getTargetGroup();
+    if (!targetGroup) {
+      return respond(response, 200, { targetGroup: '', query, summary: '', messages: [] });
+    }
+    const result = searchGroupChatHistory(targetGroup, query, limit);
+    return respond(response, 200, { targetGroup, query, ...result });
   }
   if (request.method === 'GET' && url.pathname === '/api/settings/ai-style') {
     return respond(response, 200, getAiStyleSettings());

@@ -19,15 +19,18 @@ const [
   { handleDashboardRequest },
   { getReminders, getPrayerReminderSettings, state },
   { getGroupSettings },
-  { getAiStyleSettings }
+  { getAiStyleSettings },
+  { closeChatHistoryDatabase }
 ] = await Promise.all([
   import('../src/controllers/dashboardController.js'),
   import('../src/models/reminderModel.js'),
   import('../src/models/botSettingsModel.js'),
-  import('../src/models/aiStyleModel.js')
+  import('../src/models/aiStyleModel.js'),
+  import('../src/models/chatHistoryModel.js')
 ]);
 
 test.after(async () => {
+  closeChatHistoryDatabase();
   await fs.rm(tmpRoot, { recursive: true, force: true });
 });
 
