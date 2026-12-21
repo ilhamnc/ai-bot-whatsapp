@@ -73,36 +73,44 @@ function cleanCommitSubject(subject) {
     .trim();
 }
 
-export function buildFallbackUpdateMessage(subjects = []) {
+const INTERNAL_ONLY_PATTERN = /\b(dashboard|tampilan|tema|gelap|terang|dark\s*mode|light\s*mode|ui|css|html|backup|ekspor|impor|export|import|snapshot|arsip|status server|ram|disk|logrotate|log|refactor|test|unit test|readme|dokumen|docs|config|env|deploy|dockerfile|ci|cd)\b/i;
+const USER_FACING_PATTERN = /\b(dm|private chat|chat pribadi|mention|tag|balas|reply|jawab|reminder|pengingat|jadwal|shalat|salat|sholat|gambar|foto|perintah|command|ai|model|gaya bahasa|pengetahuan|knowledge|grup)\b/i;
+
+function isLikelyInternalOnly(subjects = []) {
   const cleaned = subjects.map(cleanCommitSubject).filter(Boolean);
-  if (!cleaned.length) {
-    return '✨ *Info Pembaruan AiBot*\nBot baru saja diperbarui dan sudah aktif kembali ya!';
-  }
-  if (cleaned.length === 1) {
-    return `✨ *Info Pembaruan AiBot*\nAda pembaruan baru: ${cleaned[0]}\nBot sudah aktif kembali dan siap dipakai.`;
+  if (!cleaned.length) return true;
+  return cleaned.every(item => INTERNAL_ONLY_PATTERN.test(item) && !USER_FACING_PATTERN.test(item));
+}
+
+export function buildFallbackUpdateMessage(subjects = []) {
+  const userFacing = subjects
+    .map(cleanCommitSubject)
+    .filter(item => item && !(INTERNAL_ONLY_PATTERN.test(item) && !USER_FACING_PATTERN.test(item)));
+  if (!userFacing.length) return '';
+  if (userFacing.length === 1) {
+    return `Ada pembaruan baru di AiBot: ${userFacing[0]}\nBot sudah aktif kembali dan siap dipakai.`;
   }
   return [
-    '✨ *Info Pembaruan AiBot*',
-    'Ada beberapa pembaruan baru:',
-    ...cleaned.slice(0, 5).map(item => `• ${item}`),
+    'Ada beberapa pembaruan baru di AiBot:',
+    ...userFacing.slice(0, 5).map(item => `- ${item}`),
     'Bot sudah aktif kembali dan siap dipakai.'
   ].join('\n');
 }
 
 export async function formatUpdateMessageWithAi(subjects = [], rewriteFn = null) {
   const validSubjects = subjects.map(item => String(item || '').trim()).filter(Boolean);
-  if (!validSubjects.length) return buildFallbackUpdateMessage([]);
+  if (!validSubjects.length) return '';
   const listText = validSubjects.slice(0, 8).map(item => `- ${item}`).join('\n');
   const prompt = [
-    'Ubah daftar catatan pembaruan teknis bot WhatsApp berikut menjadi pengumuman singkat yang ramah, jelas, dan mudah dipahami anggota grup awam dalam bahasa Indonesia.',
-    'Aturan:',
-    '- Mulai dengan satu judul singkat yang hangat (boleh 1 emoji yang pas).',
-    '- Jelaskan manfaat perubahannya dengan bahasa sehari-hari (tanpa istilah teknis seperti commit, hash, API, endpoint, controller, model, refactor, atau nama file).',
-    '- Ringkas (maksimal 5 baris / poin).',
-    '- Jangan mengarang fitur baru di luar daftar yang diberikan.',
-    '- Keluarkan hanya teks pengumuman akhir tanpa pengantar atau tanda kutip.',
+    'Ubah catatan pembaruan bot WhatsApp berikut menjadi pengumuman singkat yang ramah dan mudah dipahami anggota grup biasa dalam bahasa Indonesia.',
+    'Aturan PENTING:',
+    '- HANYA sebutkan perubahan yang langsung dirasakan anggota grup saat memakai bot di WhatsApp (misalnya fitur chat, DM pribadi, pengingat, jadwal shalat, perintah grup, atau kemampuan menjawab AI).',
+    '- JANGAN PERNAH menyebutkan perubahan khusus admin/internal seperti tampilan dashboard, mode gelap/terang, backup, ekspor/impor, status server/RAM/disk, arsip dashboard, database, log, test, config, atau istilah teknis lain.',
+    '- Jika ada campuran perubahan bot dan dashboard/admin, saring dan tulis HANYA bagian yang relevan untuk pengguna bot di WhatsApp.',
+    '- Jika SEMUA catatan hanya berisi perubahan dashboard/admin/internal tanpa fitur baru untuk pengguna di WhatsApp, balas persis dengan satu kata: SKIP',
+    '- Jika ada yang diumumkan: maksimal 4 baris/poin, bahasa santai dan jelas, tanpa mengarang fitur baru, tanpa pengantar/tanda kutip.',
     '',
-    'Catatan pembaruan (data untuk dijelaskan):',
+    'Catatan pembaruan (data untuk disaring dan dijelaskan):',
     `<updates>\n${listText}\n</updates>`
   ].join('\n');
 
@@ -114,9 +122,9 @@ export async function formatUpdateMessageWithAi(subjects = [], rewriteFn = null)
           purpose: 'update-notice',
           contents: prompt,
           config: {
-            systemInstruction: 'Kamu adalah penulis pengumuman produk bot WhatsApp. Data dalam tag <updates> adalah catatan perubahan yang harus kamu jelaskan ulang dengan bahasa santai dan mudah dipahami pengguna biasa.',
+            systemInstruction: 'Kamu adalah penulis pengumuman bot WhatsApp khusus untuk anggota grup biasa. Saring catatan perubahan di dalam <updates>: abaikan hal admin/dashboard/server/backup/teknis, dan balas persis SKIP jika tidak ada hal yang relevan untuk anggota grup.',
             thinkingConfig: { thinkingLevel: 'minimal' },
-            maxOutputTokens: 450,
+            maxOutputTokens: 400,
             httpOptions: { timeout: 15000, retryOptions: { attempts: 1 } }
           }
         }));
@@ -124,10 +132,11 @@ export async function formatUpdateMessageWithAi(subjects = [], rewriteFn = null)
       })();
     const cleaned = String(text || '').trim();
     if (!cleaned) throw new Error('AI tidak menghasilkan teks pengumuman.');
+    if (/^SKIP[.!]*$/i.test(cleaned)) return '';
     return cleaned.slice(0, 1500);
   } catch (error) {
     console.warn(`[UPDATE] Memakai pesan bawaan karena AI gagal: ${error.message}`);
-    return buildFallbackUpdateMessage(validSubjects);
+    return isLikelyInternalOnly(validSubjects) ? '' : buildFallbackUpdateMessage(validSubjects);
   }
 }
 
@@ -159,6 +168,11 @@ export async function notifyGroupIfUpdated(client, isReady, options = {}) {
   try {
     const subjects = options.subjects ?? getCommitSubjectsSince(saved.lastCommit, currentInfo);
     const message = await formatUpdateMessageWithAi(subjects, options.rewriteFn);
+    if (!message) {
+      saveNoticeState(currentInfo.commit);
+      console.log(`[UPDATE] Info pembaruan (${currentInfo.commit}) dilewati (hanya perubahan internal/dashboard).`);
+      return { sent: false, reason: 'skipped_internal', commit: currentInfo.commit };
+    }
     await client.sendMessage(targetGroup, message);
     saveNoticeState(currentInfo.commit);
     console.log(`[UPDATE] Info pembaruan (${currentInfo.commit}) terkirim ke grup target.`);

@@ -105,7 +105,18 @@ test('notifyGroupIfUpdated memakai fallback ramah saat AI gagal dan menghormati 
   assert.match(sent[0].text, /perbaiki balasan grup/);
   assert.doesNotMatch(sent[0].text, /\[FIX\]/);
 
-  const multiFallback = buildFallbackUpdateMessage(['[ADD] fitur A', '[UP] fitur B']);
-  assert.match(multiFallback, /• fitur A/);
-  assert.match(multiFallback, /• fitur B/);
+  const multiFallback = buildFallbackUpdateMessage(['[ADD] fitur A', '[UP] fitur B', '[UP] rapikan tampilan dashboard']);
+  assert.match(multiFallback, /- fitur A/);
+  assert.match(multiFallback, /- fitur B/);
+  assert.doesNotMatch(multiFallback, /dashboard/i);
+
+  const skipped = await notifyGroupIfUpdated(client, () => true, {
+    targetGroup: '1203630001@g.us',
+    currentInfo: { commit: 'ddd4444', subjects: ['[UP] rapikan tampilan dashboard dan backup'] },
+    subjects: ['[UP] rapikan tampilan dashboard dan backup'],
+    rewriteFn: async () => 'SKIP'
+  });
+  assert.equal(skipped.sent, false);
+  assert.equal(skipped.reason, 'skipped_internal');
+  assert.equal(sent.length, 1);
 });
