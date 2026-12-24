@@ -100,4 +100,27 @@ test('messageController mengabaikan DM non-anggota dan DM saat toggle nonaktif',
   const idGrupReplies = await sendDm('628111@s.whatsapp.net', '!idgrup');
   assert.equal(idGrupReplies.length, 1);
   assert.match(idGrupReplies[0], /hanya dapat digunakan di dalam grup/i);
+
+  // Mode DM langsung (all) tanpa grup target + whitelist nomor (format 08 otomatis jadi 628).
+  const dmAllSettings = updateGroupSettings({
+    targetId: '',
+    locked: false,
+    privateChatMode: 'all',
+    privateChatWhitelist: '08123456789\n628555000111'
+  });
+  assert.equal(dmAllSettings.privateChatMode, 'all');
+  assert.deepEqual(dmAllSettings.privateChatWhitelist, ['628123456789', '628555000111']);
+
+  // Nomor yang tidak ada di whitelist diabaikan diam-diam.
+  assert.deepEqual(await sendDm('628999888777@s.whatsapp.net', '!help'), []);
+
+  // Nomor yang ada di whitelist langsung dibalas walau tanpa grup target.
+  const whitelistedReplies = await sendDm('628123456789@s.whatsapp.net', '!help');
+  assert.equal(whitelistedReplies.length, 1);
+  assert.match(whitelistedReplies[0], /AiBot WhatsApp/);
+
+  // Jika whitelist kosong di mode 'all', semua nomor DM dilayani.
+  updateGroupSettings({ privateChatMode: 'all', privateChatWhitelist: [] });
+  const openReplies = await sendDm('628999888777@s.whatsapp.net', '!help');
+  assert.equal(openReplies.length, 1);
 });

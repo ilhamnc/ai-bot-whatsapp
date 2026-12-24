@@ -650,7 +650,7 @@
     </div>
     <nav class="menu-pengaturan" aria-label="Menu pengaturan">
       <button id="menuWaBot" class="terpilih" type="button">WhatsApp Bot</button>
-      <button id="menuGrupBot" type="button">Grup Target</button>
+      <button id="menuGrupBot" type="button">Grup &amp; Chat Pribadi</button>
       <button id="menuAiConfig" type="button">API Key &amp; Model</button>
       <button id="menuZonaWaktu" type="button">Lokasi &amp; Waktu</button>
       <button id="menuGayaAi" type="button">Mode Bahasa Bot</button>
@@ -690,14 +690,14 @@
 
       <div style="display:grid; gap:10px; margin-bottom:14px">
         <div>
-          <label class="label-field" for="inputGroqKey">Groq API Key <span id="statusGroqKey" class="bantuan"></span></label>
+          <label class="label-field" for="inputGroqKey">Groq API Key <span id="statusGroqKey" class="bantuan"></span> · <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style="color:var(--hijau)">Ambil Key ↗</a></label>
           <div style="display:flex; gap:8px">
             <input id="inputGroqKey" type="password" autocomplete="off" placeholder="gsk_..." style="flex:1">
             <button id="hapusGroqKey" type="button" class="hapus" hidden>Hapus</button>
           </div>
         </div>
         <div>
-          <label class="label-field" for="inputGeminiKey">Gemini API Key <span id="statusGeminiKey" class="bantuan"></span></label>
+          <label class="label-field" for="inputGeminiKey">Gemini API Key <span id="statusGeminiKey" class="bantuan"></span> · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--hijau)">Ambil Key ↗</a></label>
           <div style="display:flex; gap:8px">
             <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="AIza..." style="flex:1">
             <button id="hapusGeminiKey" type="button" class="hapus" hidden>Hapus</button>
@@ -740,9 +740,25 @@
       </div>
     </section>
 
-    <!-- PANEL 2: GRUP TARGET -->
+    <!-- PANEL 2: GRUP TARGET & MODE CHAT PRIBADI -->
     <section id="panelGrupBot" class="pengaturan-bagian" aria-labelledby="judulGrupBot" hidden>
-      <h3 id="judulGrupBot">Grup Tujuan AiBot</h3>
+      <h3 id="judulGrupBot">Grup Tujuan &amp; Mode Chat Pribadi (DM)</h3>
+
+      <div style="margin:10px 0 14px; padding:12px; border:1px solid var(--garis); border-radius:10px; background:var(--surface-soft)">
+        <label class="label-field" for="privateChatMode">Mode Chat Pribadi (DM Langsung ke Bot)</label>
+        <select id="privateChatMode">
+          <option value="off">Nonaktif — Bot hanya membalas di grup target</option>
+          <option value="group_members">Hanya Anggota Grup Target — DM diizinkan untuk anggota grup terpilih</option>
+          <option value="all">Chat Pribadi Langsung (Tanpa Grup) — Bisa balas DM tanpa perlu pilih grup</option>
+        </select>
+        <div id="wrapDmWhitelist" style="margin-top:10px" hidden>
+          <label class="label-field" for="inputDmWhitelist">Daftar Nomor yang Diizinkan (Whitelist, Opsional)</label>
+          <textarea id="inputDmWhitelist" rows="3" placeholder="Contoh (pisahkan baris baru atau koma):&#10;081234567890&#10;6285711223344"></textarea>
+          <p class="bantuan" style="margin-top:4px">Format <code>08...</code> otomatis diubah menjadi <code>628...</code>. <strong>Kosongkan</strong> jika ingin membalas semua nomor yang chat pribadi, atau isi daftar nomor agar kuota API key tidak terpakai oleh nomor asing.</p>
+        </div>
+      </div>
+
+      <h4 style="margin:0 0 6px; font-size:14px">Pengaturan Grup Target (Opsional jika hanya pakai DM)</h4>
       <p>Kirim perintah <code>!idgrup</code> di grup WhatsApp target. Grup tersebut otomatis terpilih jika belum dikunci.</p>
       <div style="margin-top:10px">
         <label for="pilihGrupBot">Pilih dari Riwayat Grup</label>
@@ -762,19 +778,8 @@
         <input id="kunciGrupBot" type="checkbox">
         <span>Kunci grup target agar perintah <code>!idgrup</code> dari grup lain tidak menggantinya</span>
       </label>
-      <div class="shalat-head" style="margin:12px 0; padding:10px 12px; border:1px solid var(--garis); border-radius:10px; background:var(--surface-soft)">
-        <div>
-          <strong style="font-size:13.5px">Private Chat Anggota Grup Target</strong>
-          <p class="bantuan">Izinkan anggota grup target aktif mengirim DM langsung ke AiBot. Nomor lain diabaikan.</p>
-        </div>
-        <label class="switch">
-          <input id="privateChatAktif" type="checkbox" aria-label="Aktifkan private chat anggota grup target">
-          <span class="switch-track"></span>
-          <span id="privateChatStatus" class="switch-label">Nonaktif</span>
-        </label>
-      </div>
       <div class="daftar-tombol">
-        <button id="simpanGrupBot" class="utama" type="button">Simpan Pilihan Grup</button>
+        <button id="simpanGrupBot" class="utama" type="button">Simpan Pengaturan Chat &amp; Grup</button>
         <button id="tambahGrupManual" type="button">Tambahkan ID Manual</button>
         <button id="muatUlangGrupBot" type="button">Muat Ulang Riwayat</button>
       </div>
@@ -977,47 +982,66 @@
   <dialog id="dialogBantuan" class="panel-form" aria-labelledby="judulBantuan">
     <div class="kepala-form">
       <div>
-        <h2 id="judulBantuan">Panduan Singkat AiBot</h2>
-        <p>Cara menggunakan bot WhatsApp dan mengelola dashboard.</p>
+        <h2 id="judulBantuan">Panduan Lengkap AiBot</h2>
+        <p>Langkah-langkah menyiapkan akun, menautkan WhatsApp, mendapatkan API Key, dan mengatur mode chat.</p>
       </div>
       <button id="tutupBantuan" type="button">Tutup</button>
     </div>
     <div class="bantuan-grid">
       <section class="bantuan-bagian">
-        <h3>1. Menghubungkan WhatsApp</h3>
+        <h3>1. Alur Mulai Cepat (User Baru)</h3>
         <ol>
-          <li>Buka menu <strong>Pengaturan → WhatsApp Bot</strong>.</li>
-          <li>Pindai QR dengan WhatsApp di ponsel (Perangkat tertaut → Tautkan perangkat).</li>
-          <li>Kirim <code>!idgrup</code> di grup WhatsApp yang dituju, lalu kunci grup di dashboard.</li>
-          <li>Untuk izin admin, kirim <code>!myid</code> dan masukkan ID ke <code>BOT_ADMIN_IDS</code> di file <code>.env</code>.</li>
+          <li>Daftar akun di halaman login, lalu tunggu <strong>konfirmasi dari Admin</strong>.</li>
+          <li>Setelah disetujui, login ke dashboard.</li>
+          <li>Isi minimal satu API Key AI di <strong>Pengaturan → API Key &amp; Model</strong>.</li>
+          <li>Tautkan nomor WhatsApp di <strong>Pengaturan → WhatsApp Bot</strong>.</li>
+          <li>Atur mau dipakai untuk <strong>Chat Pribadi (DM)</strong> atau <strong>Grup WhatsApp</strong> di tab <strong>Grup &amp; Chat Pribadi</strong>.</li>
         </ol>
       </section>
       <section class="bantuan-bagian">
-        <h3>2. Pengingat Terjadwal</h3>
+        <h3>2. Cara Menautkan WhatsApp Bot</h3>
+        <ol>
+          <li>Buka <strong>Pengaturan → WhatsApp Bot</strong>.</li>
+          <li>Klik tombol <strong>Hubungkan WhatsApp</strong> untuk memunculkan kode QR.</li>
+          <li>Di ponsel, buka WhatsApp → ikon titik tiga / Pengaturan → <strong>Perangkat Tertaut</strong> → <strong>Tautkan Perangkat</strong>.</li>
+          <li>Pindai QR yang tampil di dashboard hingga status berubah menjadi <em>WhatsApp terhubung</em>.</li>
+          <li>Disarankan memakai nomor WA khusus bot (atau nomor cadangan) agar tidak tercampur chat pribadi Anda.</li>
+        </ol>
+      </section>
+      <section class="bantuan-bagian">
+        <h3>3. Cara Mendapatkan &amp; Memasang API Key</h3>
+        <p class="bantuan" style="margin-bottom:6px">Setiap user memakai API Key miliknya sendiri (tersimpan terenkripsi). Anda bisa mengisi <strong>Gemini</strong>, <strong>Groq</strong>, atau keduanya agar otomatis saling mencadangkan:</p>
         <ul>
-          <li>Klik <strong>Tambah Pengingat</strong>: pilih hari, jam pengiriman, dan isi pesan.</li>
-          <li>Gunakan <code>@all</code> atau <code>@semua</code> untuk menyebut seluruh anggota grup.</li>
-          <li>Klik tombol <strong>Uji Kirim</strong> di kartu pengingat untuk menguji kirim langsung ke WhatsApp.</li>
-          <li>Gunakan tombol <strong>Cek Variasi AI</strong> untuk melihat variasi parafrase teks.</li>
+          <li><strong>Google Gemini (Gratis &amp; dukung gambar):</strong> Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--hijau); font-weight:600">aistudio.google.com/apikey</a> → login akun Google → klik <strong>Create API Key</strong> → salin kodenya (biasanya diawali <code>AIza...</code>) lalu tempel di kolom <em>Gemini API Key</em>.</li>
+          <li><strong>Groq (Sangat cepat &amp; gratis):</strong> Buka <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style="color:var(--hijau); font-weight:600">console.groq.com/keys</a> → login → klik <strong>Create API Key</strong> → salin kodenya (diawali <code>gsk_...</code>) lalu tempel di kolom <em>Groq API Key</em>.</li>
+          <li><strong>Pemilihan Model:</strong> Biarkan pada mode <strong>Otomatis</strong> agar bot otomatis memilih model terbaik sesuai key yang Anda masukkan (Groq → Gemini fallback).</li>
         </ul>
       </section>
       <section class="bantuan-bagian">
-        <h3>3. Jadwal Shalat Otomatis</h3>
+        <h3>4. Mode Chat Pribadi (DM) &amp; Whitelist</h3>
         <ul>
-          <li>Aktifkan toggle <strong>Jadwal Shalat</strong> di dashboard.</li>
-          <li>Pilih waktu shalat yang diinginkan (Subuh, Dzuhur, Asar, Maghrib, Isya).</li>
-          <li>Lokasi kota &amp; negara diatur lewat tab <strong>Lokasi &amp; Waktu</strong>.</li>
-          <li>Jadwal dihitung otomatis sesuai standar Kemenag RI (metode AlAdhan).</li>
+          <li>Buka <strong>Pengaturan → Grup &amp; Chat Pribadi</strong>.</li>
+          <li>Pilih <strong>Chat Pribadi Langsung (Tanpa Grup)</strong> jika ingin memakai bot untuk membalas DM tanpa perlu memasukkan bot ke grup.</li>
+          <li><strong>Whitelist Nomor:</strong> Isi daftar nomor yang boleh chat bot (format <code>08...</code> atau <code>628...</code>, pisahkan baris baru/koma) agar kuota API Key Anda aman dari nomor asing. Kosongkan jika ingin membalas semua DM.</li>
+          <li>Di chat pribadi, langsung kirim pertanyaan atau foto tanpa perlu mention <code>@AiBot</code>.</li>
         </ul>
       </section>
       <section class="bantuan-bagian">
-        <h3>4. Obrolan AI di Grup</h3>
+        <h3>5. Mode Grup WhatsApp &amp; Perintah</h3>
         <ul>
-          <li>Tanya AI dengan <code>!ai pertanyaan</code>, mention <code>@AiBot</code>, atau ketik <code>bot, pertanyaan</code>.</li>
-          <li>Balas/quote chat AiBot untuk melanjutkan diskusi tanpa perlu mention lagi.</li>
-          <li>Kutip pesan anggota lain dan tag <code>@AiBot</code> agar bot merujuk pesan tersebut.</li>
-          <li>Private chat (DM): jika toggle aktif di <strong>Pengaturan → Grup Target</strong>, anggota grup target aktif dapat chat langsung ke bot.</li>
-          <li>Perintah: <code>!status</code>, <code>!schedule</code>, <code>!model</code>, <code>!memori</code>, <code>!help</code>.</li>
+          <li>Masukkan bot ke grup, lalu kirim <code>!idgrup</code> di grup tersebut. Kunci grup di dashboard agar tidak berubah.</li>
+          <li>Tanya AI dengan <code>!ai pertanyaan</code>, mention <code>@AiBot</code>, ketik <code>bot, pertanyaan</code>, atau balas (<em>reply</em>) pesan AiBot.</li>
+          <li>Kirim foto dengan caption <code>@AiBot</code> atau <code>!ai</code> untuk meminta AI membaca gambar.</li>
+          <li>Perintah admin grup (<code>!resetai</code>, <code>!reminder on/off</code>, <code>!hapusriwayat</code>): kirim <code>!myid</code> di grup lalu masukkan ID-nya ke kolom <strong>ID Admin Grup WhatsApp</strong> di tab <em>API Key &amp; Model</em>.</li>
+          <li>Perintah umum: <code>!status</code>, <code>!schedule</code>, <code>!model</code>, <code>!memori</code>, <code>!help</code>.</li>
+        </ul>
+      </section>
+      <section class="bantuan-bagian">
+        <h3>6. Pengingat, Jadwal Shalat &amp; Mode Bahasa</h3>
+        <ul>
+          <li><strong>Pengingat:</strong> Klik <strong>Tambah</strong> untuk membuat jadwal rutin. Tulis <code>@all</code> atau <code>@semua</code> agar semua anggota grup ditandai.</li>
+          <li><strong>Jadwal Shalat:</strong> Aktifkan sakelar <em>Jadwal Shalat</em> dan atur kota/zona waktu (WIB/WITA/WIT) di tab <strong>Lokasi &amp; Waktu</strong> (standar Kemenag RI).</li>
+          <li><strong>Mode Bahasa Bot:</strong> Ubah karakter jawaban AI (Santai, Profesional, Ringkas, Humoris, atau custom) di tab <strong>Mode Bahasa Bot</strong>.</li>
         </ul>
       </section>
     </div>
@@ -1719,9 +1743,11 @@
       }
       selector.value = groups.targetId;
       document.querySelector('#kunciGrupBot').checked = groups.locked;
-      const privateChatEnabled = groups.privateChatEnabled === true;
-      document.querySelector('#privateChatAktif').checked = privateChatEnabled;
-      document.querySelector('#privateChatStatus').textContent = privateChatEnabled ? 'Aktif' : 'Nonaktif';
+      const dmMode = groups.privateChatMode || (groups.privateChatEnabled ? 'group_members' : 'off');
+      document.querySelector('#privateChatMode').value = dmMode;
+      document.querySelector('#wrapDmWhitelist').hidden = dmMode !== 'all';
+      document.querySelector('#inputDmWhitelist').value = Array.isArray(groups.privateChatWhitelist)
+        ? groups.privateChatWhitelist.join('\n') : '';
     } catch (err) {
       settingsNotice(err.message, true);
     }
@@ -2437,37 +2463,23 @@
       settingsNotice(err.message, true);
     }
   });
-  document.querySelector('#privateChatAktif').addEventListener('change', async e => {
-    const enabled = e.target.checked;
-    document.querySelector('#privateChatStatus').textContent = enabled ? 'Aktif' : 'Nonaktif';
-    try {
-      const groups = await callApi('/api/settings/groups', {
-        method: 'PUT',
-        body: JSON.stringify({ privateChatEnabled: enabled })
-      });
-      const saved = groups.privateChatEnabled === true;
-      e.target.checked = saved;
-      document.querySelector('#privateChatStatus').textContent = saved ? 'Aktif' : 'Nonaktif';
-      settingsNotice(saved
-        ? 'Private chat diaktifkan khusus anggota grup target aktif.'
-        : 'Private chat anggota dinonaktifkan.');
-    } catch (err) {
-      e.target.checked = !enabled;
-      document.querySelector('#privateChatStatus').textContent = !enabled ? 'Aktif' : 'Nonaktif';
-      settingsNotice(err.message, true);
-    }
+  document.querySelector('#privateChatMode').addEventListener('change', event => {
+    document.querySelector('#wrapDmWhitelist').hidden = event.target.value !== 'all';
   });
   document.querySelector('#simpanGrupBot').addEventListener('click', async () => {
     try {
+      const dmMode = document.querySelector('#privateChatMode').value;
+      const whitelistText = document.querySelector('#inputDmWhitelist').value;
       await callApi('/api/settings/groups', {
         method: 'PUT',
         body: JSON.stringify({
           targetId: document.querySelector('#pilihGrupBot').value,
           locked: document.querySelector('#kunciGrupBot').checked,
-          privateChatEnabled: document.querySelector('#privateChatAktif').checked
+          privateChatMode: dmMode,
+          privateChatWhitelist: whitelistText
         })
       });
-      settingsNotice('Grup target berhasil disimpan.');
+      settingsNotice('Pengaturan mode chat pribadi & grup berhasil disimpan.');
       await loadGroupSettings();
     } catch (err) {
       settingsNotice(err.message, true);

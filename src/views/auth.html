@@ -16,41 +16,24 @@
   <style>
     :root {
       color-scheme: light dark;
-      --latar: #f6f7f8;
-      --panel: #ffffff;
-      --panel2: #f4f5f6;
-      --garis: #e0e3e7;
-      --teks: #181a1d;
-      --teks-judul: #0f1113;
-      --redup: #5f6770;
-      --hijau: #166534;
-      --hijau-hover: #14532d;
-      --hijau-teks-btn: #ffffff;
-      --hijau-gelap: #eaf5ee;
-      --merah: #b42318;
-      --merah-bg: #fef3f2;
-      --merah-garis: #f1c3be;
-      --fokus: rgba(22, 101, 52, 0.2);
+      --latar: light-dark(#f6f7f8, #0d0f11);
+      --panel: light-dark(#ffffff, #14171a);
+      --panel2: light-dark(#f4f5f6, #1b1f23);
+      --garis: light-dark(#e0e3e7, #262b31);
+      --teks: light-dark(#181a1d, #e8ebee);
+      --teks-judul: light-dark(#0f1113, #f5f7f8);
+      --redup: light-dark(#5f6770, #8e97a1);
+      --hijau: light-dark(#166534, #34d399);
+      --hijau-hover: light-dark(#14532d, #4adeab);
+      --hijau-teks-btn: light-dark(#ffffff, #062116);
+      --hijau-gelap: light-dark(#eaf5ee, #112920);
+      --merah: light-dark(#b42318, #f97066);
+      --merah-bg: light-dark(#fef3f2, #2c1514);
+      --merah-garis: light-dark(#f1c3be, #572624);
+      --fokus: light-dark(rgba(22, 101, 52, 0.2), rgba(52, 211, 153, 0.22));
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --latar: #0d0f11;
-        --panel: #14171a;
-        --panel2: #1b1f23;
-        --garis: #262b31;
-        --teks: #e8ebee;
-        --teks-judul: #f5f7f8;
-        --redup: #8e97a1;
-        --hijau: #34d399;
-        --hijau-hover: #4adeab;
-        --hijau-teks-btn: #062116;
-        --hijau-gelap: #112920;
-        --merah: #f97066;
-        --merah-bg: #2c1514;
-        --merah-garis: #572624;
-        --fokus: rgba(52, 211, 153, 0.22);
-      }
-    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -154,13 +137,99 @@
       color: var(--redup);
       line-height: 1.45;
     }
+    .brand-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand-actions { display: flex; gap: 6px; align-items: center; }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--garis);
+      background: var(--panel2);
+      color: var(--teks);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-ghost:hover { border-color: var(--hijau); color: var(--hijau); }
+    .ikon { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    dialog.panduan-modal {
+      width: min(760px, calc(100vw - 24px));
+      max-height: calc(100vh - 32px);
+      overflow: auto;
+      padding: 20px;
+      border: 1px solid var(--garis);
+      border-radius: 14px;
+      background: var(--panel);
+      color: var(--teks);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+    }
+    dialog.panduan-modal::backdrop { background: rgba(0, 0, 0, 0.55); }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--garis);
+    }
+    .modal-head h2 { margin: 0 0 3px; font-size: 18px; color: var(--teks-judul); }
+    .modal-head p { margin: 0; font-size: 13px; color: var(--redup); }
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .guide-card {
+      background: var(--panel2);
+      border: 1px solid var(--garis);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .guide-card h3 { margin: 0 0 8px; font-size: 14px; color: var(--teks-judul); }
+    .guide-card ol, .guide-card ul { margin: 0; padding-left: 18px; }
+    .guide-card li { margin-bottom: 5px; }
+    .guide-card code {
+      background: var(--panel);
+      border: 1px solid var(--garis);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+    }
+    .guide-card a {
+      color: var(--hijau);
+      font-weight: 600;
+      text-decoration: underline;
+    }
+    @media (max-width: 680px) {
+      .guide-grid { grid-template-columns: 1fr; }
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <main class="card">
     <div class="brand">
-      <h1>AiBot WhatsApp</h1>
+      <div class="brand-row">
+        <h1>AiBot WhatsApp</h1>
+        <div class="brand-actions">
+          <button id="toggleTemaAuth" class="btn-ghost" type="button" role="switch" aria-checked="false" aria-label="Ganti tema gelap atau terang">
+            <svg id="temaIkonAuth" class="ikon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+            <span id="temaLabelAuth">Gelap</span>
+          </button>
+          <button id="bukaPanduanAuth" class="btn-ghost" type="button">Panduan</button>
+        </div>
+      </div>
       <p id="subJudul">Masuk untuk mengelola bot WhatsApp, API key, dan jadwal pengingat Anda.</p>
     </div>
 
@@ -221,6 +290,53 @@
     </form>
   </main>
 
+  <dialog id="dialogPanduanAuth" class="panduan-modal" aria-labelledby="judulPanduanAuth">
+    <div class="modal-head">
+      <div>
+        <h2 id="judulPanduanAuth">Panduan Lengkap AiBot</h2>
+        <p>Cara mendaftar, menyiapkan API Key sendiri, menautkan WhatsApp, dan memilih mode chat.</p>
+      </div>
+      <button id="tutupPanduanAuth" class="btn-ghost" type="button">Tutup</button>
+    </div>
+    <div class="guide-grid">
+      <section class="guide-card">
+        <h3>1. Alur Mulai Cepat (User Baru)</h3>
+        <ol>
+          <li>Pilih tab <strong>Daftar Akun</strong>, isi username, nama, dan password (min. 8 karakter).</li>
+          <li>Tunggu <strong>konfirmasi dari Admin</strong>. Setelah disetujui, silakan masuk di tab <strong>Masuk</strong>.</li>
+          <li>Isi minimal satu API Key AI Anda di <strong>Pengaturan → API Key &amp; Model</strong>.</li>
+          <li>Tautkan nomor WhatsApp di <strong>Pengaturan → WhatsApp Bot</strong>.</li>
+          <li>Pilih mode <strong>Chat Pribadi (DM)</strong> atau <strong>Grup WhatsApp</strong> di tab <strong>Grup &amp; Chat Pribadi</strong>.</li>
+        </ol>
+      </section>
+      <section class="guide-card">
+        <h3>2. Cara Menautkan WhatsApp Bot</h3>
+        <ol>
+          <li>Setelah login, buka <strong>Pengaturan → WhatsApp Bot</strong>.</li>
+          <li>Klik <strong>Hubungkan WhatsApp</strong> untuk memunculkan kode QR.</li>
+          <li>Di ponsel, buka WhatsApp → <strong>Perangkat Tertaut</strong> → <strong>Tautkan Perangkat</strong> lalu pindai QR.</li>
+          <li>Disarankan memakai nomor WA khusus bot agar tidak tercampur dengan chat pribadi Anda.</li>
+        </ol>
+      </section>
+      <section class="guide-card">
+        <h3>3. Cara Mendapatkan API Key (Gratis)</h3>
+        <ul>
+          <li><strong>Google Gemini (dukung teks &amp; gambar):</strong> Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> → login Google → klik <strong>Create API Key</strong> → salin kodenya (<code>AIza...</code>) ke dashboard.</li>
+          <li><strong>Groq (sangat cepat):</strong> Buka <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a> → login → klik <strong>Create API Key</strong> → salin kodenya (<code>gsk_...</code>) ke dashboard.</li>
+          <li>Biarkan mode model di <strong>Otomatis</strong> agar bot otomatis memilih &amp; berpindah model jika salah satu kena limit.</li>
+        </ul>
+      </section>
+      <section class="guide-card">
+        <h3>4. Mode Chat Pribadi (DM) &amp; Grup</h3>
+        <ul>
+          <li><strong>Chat Pribadi (Tanpa Grup):</strong> Pilih <em>Chat Pribadi Langsung</em> di tab <strong>Grup &amp; Chat Pribadi</strong>. Anda bisa isi <strong>Whitelist Nomor</strong> (<code>08...</code> / <code>628...</code>) agar hanya nomor tertentu yang dibalas.</li>
+          <li><strong>Mode Grup:</strong> Masukkan bot ke grup, kirim <code>!idgrup</code>, lalu tanya dengan <code>@AiBot</code> atau <code>!ai</code>.</li>
+          <li><strong>Fitur Lain:</strong> Pengingat otomatis (<code>@all</code>), jadwal shalat Kemenag RI, dan <strong>Mode Bahasa Bot</strong> (Santai, Profesional, dll.).</li>
+        </ul>
+      </section>
+    </div>
+  </dialog>
+
   <script>
     const alertBox = document.querySelector('#alertBox');
     const authTabs = document.querySelector('#authTabs');
@@ -251,6 +367,43 @@
 
     tabLogin.addEventListener('click', () => switchTab('login'));
     tabRegister.addEventListener('click', () => switchTab('register'));
+
+    const dialogPanduan = document.querySelector('#dialogPanduanAuth');
+    document.querySelector('#bukaPanduanAuth').addEventListener('click', () => dialogPanduan.showModal());
+    document.querySelector('#tutupPanduanAuth').addEventListener('click', () => dialogPanduan.close());
+
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    const darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    function getStoredTheme() {
+      try {
+        const val = localStorage.getItem('color-scheme');
+        return val === 'light' || val === 'dark' ? val : null;
+      } catch { return null; }
+    }
+    function getResolvedTheme() {
+      return getStoredTheme() || (darkMediaQuery.matches ? 'dark' : 'light');
+    }
+    function syncThemeUi() {
+      const isDark = getResolvedTheme() === 'dark';
+      const btn = document.querySelector('#toggleTemaAuth');
+      btn.setAttribute('aria-checked', String(isDark));
+      btn.title = isDark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap';
+      document.querySelector('#temaIkonAuth').innerHTML = isDark
+        ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+        : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+      document.querySelector('#temaLabelAuth').textContent = isDark ? 'Gelap' : 'Terang';
+    }
+    document.querySelector('#toggleTemaAuth').addEventListener('click', () => {
+      const target = getResolvedTheme() === 'dark' ? 'light' : 'dark';
+      const systemScheme = darkMediaQuery.matches ? 'dark' : 'light';
+      try {
+        if (target === systemScheme) localStorage.removeItem('color-scheme');
+        else localStorage.setItem('color-scheme', target);
+      } catch {}
+      colorSchemeMeta.content = target === systemScheme ? 'light dark' : target;
+      syncThemeUi();
+    });
+    syncThemeUi();
 
     async function postJson(url, payload) {
       const response = await fetch(url, {

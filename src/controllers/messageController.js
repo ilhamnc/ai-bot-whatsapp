@@ -162,12 +162,16 @@ export function registerMessageRoutes(client, getIsReady, tenant = {}) {
       const isPrivateChat = !msg.from?.endsWith('@g.us') && isDirectChatJid(msg.from);
 
       if (isPrivateChat) {
-        if (!botSettingsModel.isPrivateChatEnabled() || !targetGroup) return;
-        const isMember = await client.isGroupMember?.(
-          targetGroup,
-          [msg.from, msg.remoteJidAlt, msg.author, msg.authorAlt]
-        );
-        if (!isMember) return;
+        const dmMode = botSettingsModel.getPrivateChatMode();
+        if (dmMode === 'off') return;
+        const senderCandidates = [msg.from, msg.remoteJidAlt, msg.author, msg.authorAlt];
+        if (dmMode === 'group_members') {
+          if (!targetGroup) return;
+          const isMember = await client.isGroupMember?.(targetGroup, senderCandidates);
+          if (!isMember) return;
+        } else if (dmMode === 'all') {
+          if (!botSettingsModel.isNumberWhitelisted(senderCandidates)) return;
+        }
       }
 
       const commandHandled = await handleBotCommand({ msg, body, client, getIsReady, tenant });

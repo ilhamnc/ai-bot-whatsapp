@@ -7,6 +7,35 @@ import { readSecureJson, writeSecureJson } from '../services/encryptionService.j
 
 const legacyAccountId = 'asisten-grup-ai';
 const accountIdPattern = /^[a-zA-Z0-9_-]+$/;
+const VALID_DM_MODES = new Set(['off', 'group_members', 'all']);
+
+export function normalizePhoneNumber(raw) {
+  let digits = String(raw || '').trim().split('@')[0].split(':')[0].replace(/\D/g, '');
+  if (digits.startsWith('08') && digits.length >= 9 && digits.length <= 14) {
+    digits = `62${digits.slice(1)}`;
+  }
+  return digits.length >= 7 && digits.length <= 15 ? digits : '';
+}
+
+function normalizeWhitelist(input) {
+  const items = Array.isArray(input)
+    ? input
+    : typeof input === 'string'
+      ? input.split(/[\n,;]+/)
+      : [];
+  const unique = new Set();
+  for (const item of items) {
+    const clean = normalizePhoneNumber(item);
+    if (clean) unique.add(clean);
+    if (unique.size >= 200) break;
+  }
+  return [...unique];
+}
+
+function resolveDmMode(group) {
+  if (VALID_DM_MODES.has(group?.privateChatMode)) return group.privateChatMode;
+  return group?.privateChatEnabled === true ? 'group_members' : 'off';
+}
 
 export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = defaultAuthDir, isDefaultAdmin = false } = {}) {
   const settingsFile = path.join(stateDir, 'bot-settings.json');
@@ -57,7 +86,14 @@ export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = d
 
   function groupSettingsFor(accountId = settings.activeAccountId) {
     if (!settings.groupsByAccount[accountId]) {
-      settings.groupsByAccount[accountId] = { targetId: '', locked: false, privateChatEnabled: false, history: [] };
+      settings.groupsByAccount[accountId] = {
+        targetId: '',
+        locked: false,
+        privateChatEnabled: false,
+        privateChatMode: 'off',
+        privateChatWhitelist: [],
+        history: []
+      };
     }
     return settings.groupsByAccount[accountId];
   }
@@ -117,16 +153,37 @@ export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = d
     return groupSettingsFor().targetId || '';
   }
 
+  function getPrivateChatMode() {
+    return resolveDmMode(groupSettingsFor());
+  }
+
+  function getPrivateChatWhitelist() {
+    return normalizeWhitelist(groupSettingsFor().privateChatWhitelist || []);
+  }
+
   function isPrivateChatEnabled() {
-    return groupSettingsFor().privateChatEnabled === true;
+    return getPrivateChatMode() !== 'off';
+  }
+
+  function isNumberWhitelisted(candidateIds = []) {
+    const whitelist = getPrivateChatWhitelist();
+    if (!whitelist.length) return true;
+    const allowed = new Set(whitelist);
+    return candidateIds.filter(Boolean).some(id => {
+      const digits = normalizePhoneNumber(id);
+      return Boolean(digits && allowed.has(digits));
+    });
   }
 
   function getGroupSettings() {
     const group = groupSettingsFor();
+    const privateChatMode = resolveDmMode(group);
     return {
       targetId: group.targetId || '',
       locked: group.locked === true,
-      privateChatEnabled: group.privateChatEnabled === true,
+      privateChatEnabled: privateChatMode !== 'off',
+      privateChatMode,
+      privateChatWhitelist: normalizeWhitelist(group.privateChatWhitelist || []),
       history: [...(group.history || [])].map(item => ({ ...item }))
     };
   }
@@ -161,16 +218,29 @@ export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = d
     const group = groupSettingsFor();
     const targetId = input?.targetId !== undefined ? String(input.targetId || '').trim() : (group.targetId || '');
     const locked = input?.locked !== undefined ? input.locked === true : (group.locked === true);
-    const privateChatEnabled = input?.privateChatEnabled !== undefined
-      ? input.privateChatEnabled === true
-      : (group.privateChatEnabled === true);
+    let privateChatMode = resolveDmMode(group);
+    if (input?.privateChatMode !== undefined) {
+      if (!VALID_DM_MODES.has(input.privateChatMode)) {
+        throw new Error('Mode private chat tidak valid.');
+      }
+      privateChatMode = input.privateChatMode;
+    } else if (input?.privateChatEnabled !== undefined) {
+      privateChatMode = input.privateChatEnabled === true
+        ? (privateChatMode === 'all' ? 'all' : 'group_members')
+        : 'off';
+    }
+    const privateChatWhitelist = input?.privateChatWhitelist !== undefined
+      ? normalizeWhitelist(input.privateChatWhitelist)
+      : normalizeWhitelist(group.privateChatWhitelist || []);
     if (targetId && !(group.history || []).some(item => item.id === targetId)) {
       throw new Error('Pilih grup dari riwayat atau kirim !idgrup di grup tersebut.');
     }
     if (locked && !targetId) throw new Error('Pilih grup sebelum menguncinya.');
     group.targetId = targetId;
     group.locked = locked;
-    group.privateChatEnabled = privateChatEnabled;
+    group.privateChatMode = privateChatMode;
+    group.privateChatEnabled = privateChatMode !== 'off';
+    group.privateChatWhitelist = privateChatWhitelist;
     saveSettings();
     return getGroupSettings();
   }
@@ -201,7 +271,8 @@ export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = d
       mergedHistory.set(targetId, { id: targetId, name: targetId, lastSeenAt: null });
     }
     const locked = input.locked === true && Boolean(targetId);
-    const privateChatEnabled = input.privateChatEnabled === true;
+    const privateChatMode = resolveDmMode(input);
+    const privateChatWhitelist = normalizeWhitelist(input.privateChatWhitelist || []);
     let historyList = [...mergedHistory.values()];
     if (historyList.length > 50) {
       const selected = targetId ? historyList.find(item => item.id === targetId) : null;
@@ -211,7 +282,9 @@ export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = d
     group.history = historyList;
     group.targetId = targetId;
     group.locked = locked;
-    group.privateChatEnabled = privateChatEnabled;
+    group.privateChatMode = privateChatMode;
+    group.privateChatEnabled = privateChatMode !== 'off';
+    group.privateChatWhitelist = privateChatWhitelist;
     saveSettings();
     return getGroupSettings();
   }
@@ -225,7 +298,10 @@ export function createBotSettingsModel({ stateDir = defaultStateDir, authDir = d
     rememberConnectedAccount,
     markAccountUnlinked,
     getTargetGroup,
+    getPrivateChatMode,
+    getPrivateChatWhitelist,
     isPrivateChatEnabled,
+    isNumberWhitelisted,
     getGroupSettings,
     updateGroupName,
     registerGroupFromCommand,
@@ -248,7 +324,10 @@ export const activateAccountProfile = id => defaultBotSettingsModel.activateAcco
 export const rememberConnectedAccount = (id, phone) => defaultBotSettingsModel.rememberConnectedAccount(id, phone);
 export const markAccountUnlinked = id => defaultBotSettingsModel.markAccountUnlinked(id);
 export const getTargetGroup = () => defaultBotSettingsModel.getTargetGroup();
+export const getPrivateChatMode = () => defaultBotSettingsModel.getPrivateChatMode();
+export const getPrivateChatWhitelist = () => defaultBotSettingsModel.getPrivateChatWhitelist();
 export const isPrivateChatEnabled = () => defaultBotSettingsModel.isPrivateChatEnabled();
+export const isNumberWhitelisted = ids => defaultBotSettingsModel.isNumberWhitelisted(ids);
 export const getGroupSettings = () => defaultBotSettingsModel.getGroupSettings();
 export const updateGroupName = (id, name) => defaultBotSettingsModel.updateGroupName(id, name);
 export const registerGroupFromCommand = (id, name) => defaultBotSettingsModel.registerGroupFromCommand(id, name);
