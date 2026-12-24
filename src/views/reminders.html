@@ -556,6 +556,29 @@
           <input id="namaPengingat" type="text" maxlength="80" required placeholder="Contoh: Pengingat Standup Pagi / Absensi Harian">
         </div>
         <div class="kolom-field">
+          <label for="tujuanReminder">Tujuan Pengiriman</label>
+          <select id="tujuanReminder">
+            <option value="group">Grup Target</option>
+            <option value="private">Chat Pribadi (Nomor Sendiri / Tertentu)</option>
+          </select>
+        </div>
+        <div id="wrapNomorTujuan" class="kolom-field" hidden>
+          <label for="nomorTujuanReminder">Nomor WhatsApp Tujuan</label>
+          <input id="nomorTujuanReminder" type="text" placeholder="Contoh: 081234567890 atau 6281234567890">
+        </div>
+        <div class="kolom-field lebar">
+          <label for="jenisJadwalReminder">Jenis Jadwal</label>
+          <select id="jenisJadwalReminder">
+            <option value="recurring">Permanen / Rutin (Berulang)</option>
+            <option value="onetime">Sekali Saja (Otomatis dihapus setelah terkirim)</option>
+          </select>
+        </div>
+        <div id="wrapWaktuSekali" class="kolom-field lebar" hidden>
+          <label for="waktuSekaliSaja">Tanggal &amp; Jam Pengiriman (Sekali Saja)</label>
+          <input id="waktuSekaliSaja" type="datetime-local">
+          <div class="bantuan">Pengingat akan dikirim tepat pada waktu ini lalu otomatis terhapus.</div>
+        </div>
+        <div id="wrapHariRutin" class="kolom-field">
           <label>Hari Pengiriman</label>
           <div id="reminderDays" class="hari-pilihan">
             <label><input type="checkbox" name="reminderDay" value="1" checked><span>Sen</span></label>
@@ -569,7 +592,7 @@
           <div class="bantuan">Pilih hari aktif pengingat.</div>
           <div id="scheduleWarning" class="bantuan" style="color:var(--kuning)" hidden>Jadwal lama memakai format kustom. Mengubah hari atau jam akan memperbaruinya.</div>
         </div>
-        <div class="kolom-field">
+        <div id="wrapJamRutin" class="kolom-field">
           <label>Jam Pengiriman (Waktu Setempat)</label>
           <div id="reminderTimes" class="times-list"></div>
           <button id="addReminderTime" type="button">+ Tambah Jam</button>
@@ -1039,7 +1062,7 @@
       <section class="bantuan-bagian">
         <h3>6. Pengingat, Jadwal Shalat &amp; Mode Bahasa</h3>
         <ul>
-          <li><strong>Pengingat:</strong> Klik <strong>Tambah</strong> untuk membuat jadwal rutin. Tulis <code>@all</code> atau <code>@semua</code> agar semua anggota grup ditandai.</li>
+          <li><strong>Pengingat:</strong> Klik <strong>Tambah</strong> untuk membuat jadwal rutin atau <em>sekali saja</em> (ke grup maupun ke nomor pribadi). Bisa juga buat langsung lewat chat WhatsApp, misal: <code>ingetin jam 19.00 kumpul tugas</code> (bot akan menanyakan mau sekali saja atau permanen). Cek dengan <code>!reminderku</code> dan hapus dengan <code>!hapusreminder &lt;nomor&gt;</code>.</li>
           <li><strong>Jadwal Shalat:</strong> Aktifkan sakelar <em>Jadwal Shalat</em> dan atur kota/zona waktu (WIB/WITA/WIT) di tab <strong>Lokasi &amp; Waktu</strong> (standar Kemenag RI).</li>
           <li><strong>Mode Bahasa Bot:</strong> Ubah karakter jawaban AI (Santai, Profesional, Ringkas, Humoris, atau custom) di tab <strong>Mode Bahasa Bot</strong>.</li>
         </ul>
@@ -1259,7 +1282,19 @@
       const badges = document.createElement('div');
       badges.className = 'lencana-group';
 
-      if (reminder.enabled) {
+      const targetBadge = document.createElement('span');
+      targetBadge.className = 'lencana nonaktif';
+      targetBadge.textContent = reminder.targetChatId
+        ? (reminder.targetLabel || `Pribadi (${String(reminder.targetChatId).split('@')[0]})`)
+        : 'Grup Target';
+      badges.append(targetBadge);
+
+      if (reminder.oneTime) {
+        const onceBadge = document.createElement('span');
+        onceBadge.className = 'lencana jadwal-next';
+        onceBadge.textContent = 'Sekali Saja';
+        badges.append(onceBadge);
+      } else if (reminder.enabled) {
         const nextRun = computeNextRunLabel(reminder.cronExpressions || reminder.cron, botTimezone);
         if (nextRun) {
           const nextBadge = document.createElement('span');
@@ -1280,7 +1315,9 @@
       const meta = document.createElement('div');
       meta.className = 'metadata';
       const scheduleSpan = document.createElement('span');
-      scheduleSpan.textContent = `Jadwal: ${formatSchedule(reminder.cronExpressions || reminder.cron)}`;
+      scheduleSpan.textContent = reminder.oneTime && reminder.runAt
+        ? `Sekali kirim: ${new Date(reminder.runAt).toLocaleString('id-ID', { timeZone: botTimezone })}`
+        : `Jadwal: ${formatSchedule(reminder.cronExpressions || reminder.cron)}`;
       meta.append(scheduleSpan);
 
       const tzSpan = document.createElement('span');
@@ -1403,6 +1440,22 @@
     });
   }
 
+  function syncReminderFormVisibility() {
+    const isPrivateTarget = document.querySelector('#tujuanReminder').value === 'private';
+    const isOneTime = document.querySelector('#jenisJadwalReminder').value === 'onetime';
+    document.querySelector('#wrapNomorTujuan').hidden = !isPrivateTarget;
+    document.querySelector('#wrapWaktuSekali').hidden = !isOneTime;
+    document.querySelector('#wrapHariRutin').hidden = isOneTime;
+    document.querySelector('#wrapJamRutin').hidden = isOneTime;
+  }
+
+  function toDatetimeLocalValue(isoString) {
+    const date = isoString ? new Date(isoString) : new Date(Date.now() + 60 * 60 * 1000);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
   function openForm(reminder = null) {
     editingReminderId = reminder?.id || null;
     document.querySelector('#judulForm').textContent = reminder ? 'Edit Pengingat' : 'Tambah Pengingat';
@@ -1410,8 +1463,18 @@
     document.querySelector('#boxPreviewVariant').classList.remove('muncul');
     document.querySelector('#boxPreviewVariant').textContent = '';
 
-    const parsedSchedule = parseSchedule(reminder?.cronExpressions || reminder?.cron || '30 14 * * 1-5');
-    hasUnconvertedCustomSchedule = Boolean(reminder && !parsedSchedule);
+    const hasPrivateTarget = Boolean(reminder?.targetChatId);
+    document.querySelector('#tujuanReminder').value = hasPrivateTarget ? 'private' : 'group';
+    document.querySelector('#nomorTujuanReminder').value = hasPrivateTarget
+      ? String(reminder.targetChatId).replace(/@s\.whatsapp\.net$/i, '') : '';
+
+    const isOneTime = reminder?.oneTime === true;
+    document.querySelector('#jenisJadwalReminder').value = isOneTime ? 'onetime' : 'recurring';
+    document.querySelector('#waktuSekaliSaja').value = toDatetimeLocalValue(reminder?.runAt);
+    syncReminderFormVisibility();
+
+    const parsedSchedule = isOneTime ? null : parseSchedule(reminder?.cronExpressions || reminder?.cron || '30 14 * * 1-5');
+    hasUnconvertedCustomSchedule = Boolean(reminder && !isOneTime && !parsedSchedule);
     document.querySelector('#scheduleWarning').hidden = !hasUnconvertedCustomSchedule;
 
     const schedule = parsedSchedule || { days: [1, 2, 3, 4, 5], times: ['14:30'] };
@@ -1812,21 +1875,41 @@
   // EVENT LISTENERS
   document.querySelector('#formPengingat').addEventListener('submit', event => {
     event.preventDefault();
-    if (hasUnconvertedCustomSchedule) {
+    const isOneTime = document.querySelector('#jenisJadwalReminder').value === 'onetime';
+    const isPrivateTarget = document.querySelector('#tujuanReminder').value === 'private';
+    const targetChatId = isPrivateTarget ? document.querySelector('#nomorTujuanReminder').value.trim() : '';
+    if (isPrivateTarget && !targetChatId) {
+      showNotice('Masukkan nomor WhatsApp tujuan untuk pengingat pribadi.', true);
+      return;
+    }
+    if (!isOneTime && hasUnconvertedCustomSchedule) {
       showNotice('Pilih hari atau ubah jam agar jadwal kustom lama diganti dengan format baru.', true);
       return;
     }
     try {
-      void saveReminder({
+      const payload = {
         name: document.querySelector('#namaPengingat').value,
-        cronExpressions: buildCronExpressions(),
         text: document.querySelector('#isiPengingat').value,
-        enabled: document.querySelector('#pengingatAktif').checked
-      });
+        enabled: document.querySelector('#pengingatAktif').checked,
+        targetChatId,
+        targetLabel: isPrivateTarget ? `Pribadi (${targetChatId})` : 'Grup Target',
+        oneTime: isOneTime
+      };
+      if (isOneTime) {
+        const rawLocal = document.querySelector('#waktuSekaliSaja').value;
+        if (!rawLocal) throw new Error('Pilih tanggal dan jam untuk pengingat sekali saja.');
+        payload.runAt = new Date(rawLocal).toISOString();
+      } else {
+        payload.cronExpressions = buildCronExpressions();
+      }
+      void saveReminder(payload);
     } catch (err) {
       showNotice(err.message, true);
     }
   });
+
+  document.querySelector('#tujuanReminder').addEventListener('change', syncReminderFormVisibility);
+  document.querySelector('#jenisJadwalReminder').addEventListener('change', syncReminderFormVisibility);
 
   document.querySelector('#previewVariantBtn').addEventListener('click', async () => {
     const text = document.querySelector('#isiPengingat').value.trim();

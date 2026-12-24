@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import cron from 'node-cron';
 import { REMINDER_CRON, stateDir as defaultStateDir, messageFile } from '../config.js';
-import { defaultBotSettingsModel } from './botSettingsModel.js';
+import { defaultBotSettingsModel, normalizePhoneNumber } from './botSettingsModel.js';
 import { defaultAiService } from '../services/aiService.js';
 import { readSecureJson, readSecureText, writeSecureJson } from '../services/encryptionService.js';
 
@@ -15,7 +15,9 @@ const PRAYER_KEYS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const legacyReminderText = readSecureText(messageFile, '').trim();
 
 export function sendReminderWithAllTag(client, chatId, text) {
-  if (!/@(?:semua|all)\b/i.test(text)) return client.sendMessage(chatId, text);
+  if (!String(chatId || '').endsWith('@g.us') || !/@(?:semua|all)\b/i.test(text)) {
+    return client.sendMessage(chatId, text);
+  }
   const body = text.replace(/@(?:semua|all)\b/gi, '@all');
   return client.sendMessage(chatId, body, { extra: { nonJidMentions: 1 } });
 }
@@ -33,20 +35,69 @@ function getProtectedReminderValues(text) {
   };
 }
 
+function normalizeTargetChatId(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  if (/@(?:g\.us|s\.whatsapp\.net|c\.us|lid)$/i.test(value)) return value;
+  const digits = normalizePhoneNumber(value);
+  if (!digits) throw new Error('Nomor tujuan WhatsApp tidak valid. Gunakan format 08... atau 628...');
+  return `${digits}@s.whatsapp.net`;
+}
+
 function validateReminder(input) {
   const name = String(input?.name || '').trim();
+  const text = String(input?.text || '').trim();
+  if (!name || name.length > MAX_NAME) throw new Error(`Nama harus 1–${MAX_NAME} karakter.`);
+  if (!text || text.length > MAX_TEXT) throw new Error(`Isi reminder harus 1–${MAX_TEXT} karakter.`);
+
+  const targetChatId = normalizeTargetChatId(input?.targetChatId || '');
+  const targetLabel = String(input?.targetLabel || '').trim().slice(0, 80);
+  const createdBy = String(input?.createdBy || '').trim().slice(0, 100);
+  const oneTime = input?.oneTime === true;
+
+  if (oneTime) {
+    const rawRunAt = String(input?.runAt || '').trim();
+    const parsedMs = Date.parse(rawRunAt);
+    if (!rawRunAt || !Number.isFinite(parsedMs)) {
+      throw new Error('Waktu pengingat sekali saja tidak valid.');
+    }
+    if (parsedMs < Date.now() - 60_000) {
+      throw new Error('Waktu pengingat sekali saja sudah lewat. Pilih waktu yang akan datang.');
+    }
+    return {
+      name,
+      cron: '',
+      cronExpressions: [],
+      oneTime: true,
+      runAt: new Date(parsedMs).toISOString(),
+      targetChatId,
+      targetLabel,
+      createdBy,
+      text,
+      enabled: input.enabled !== false
+    };
+  }
+
   const cronExpressions = (Array.isArray(input?.cronExpressions)
     ? input.cronExpressions
     : [input?.cron]).map(expression => String(expression || '').trim());
-  const text = String(input?.text || '').trim();
-  if (!name || name.length > MAX_NAME) throw new Error(`Nama harus 1–${MAX_NAME} karakter.`);
   if (!cronExpressions.length || cronExpressions.length > MAX_DAILY_TIMES) {
     throw new Error(`Tambahkan 1–${MAX_DAILY_TIMES} waktu pengingat.`);
   }
   if (cronExpressions.some(expression => !cron.validate(expression))) throw new Error('Jadwal pengingat tidak valid.');
   if (new Set(cronExpressions).size !== cronExpressions.length) throw new Error('Waktu pengingat tidak boleh duplikat.');
-  if (!text || text.length > MAX_TEXT) throw new Error(`Isi reminder harus 1–${MAX_TEXT} karakter.`);
-  return { name, cron: cronExpressions[0], cronExpressions, text, enabled: input.enabled !== false };
+  return {
+    name,
+    cron: cronExpressions[0],
+    cronExpressions,
+    oneTime: false,
+    runAt: null,
+    targetChatId,
+    targetLabel,
+    createdBy,
+    text,
+    enabled: input.enabled !== false
+  };
 }
 
 export function createReminderModel({
@@ -140,6 +191,11 @@ export function createReminderModel({
       name: 'Pengingat bawaan',
       cron: REMINDER_CRON,
       cronExpressions: [REMINDER_CRON],
+      oneTime: false,
+      runAt: null,
+      targetChatId: '',
+      targetLabel: '',
+      createdBy: '',
       text: legacyReminderText,
       enabled: true,
       lastSentAt: null
@@ -150,17 +206,23 @@ export function createReminderModel({
     const savedData = readSecureJson(remindersFile, null);
     if (Array.isArray(savedData)) {
       return savedData.map(reminder => {
+        const oneTime = reminder.oneTime === true;
         const savedSchedules = Array.isArray(reminder.cronExpressions)
           ? reminder.cronExpressions.map(expression => String(expression)).filter(Boolean)
           : [];
-        const cronExpressions = savedSchedules.length
-          ? savedSchedules
-          : [String(reminder.cron || REMINDER_CRON)];
+        const cronExpressions = oneTime
+          ? []
+          : (savedSchedules.length ? savedSchedules : [String(reminder.cron || REMINDER_CRON)]);
         return {
           id: String(reminder.id || randomUUID()),
           name: String(reminder.name || 'Pengingat baru').slice(0, MAX_NAME),
-          cron: cronExpressions[0] || REMINDER_CRON,
+          cron: oneTime ? '' : (cronExpressions[0] || REMINDER_CRON),
           cronExpressions,
+          oneTime,
+          runAt: oneTime && reminder.runAt ? String(reminder.runAt) : null,
+          targetChatId: String(reminder.targetChatId || ''),
+          targetLabel: String(reminder.targetLabel || ''),
+          createdBy: String(reminder.createdBy || ''),
           text: String(reminder.text || '').slice(0, MAX_TEXT),
           enabled: reminder.enabled !== false,
           lastSentAt: reminder.lastSentAt || null
@@ -260,32 +322,48 @@ export function createReminderModel({
   async function testSendSpecificReminder(client, reminderId) {
     const reminder = getReminderById(reminderId);
     if (!reminder) throw new Error('Pengingat tidak ditemukan.');
-    const targetGroup = botSettingsModel.getTargetGroup();
-    if (!targetGroup) throw new Error('Grup target belum dipilih di dashboard.');
+    const destination = reminder.targetChatId || botSettingsModel.getTargetGroup();
+    if (!destination) throw new Error('Tujuan pengingat (grup target atau nomor pribadi) belum dipilih.');
     const testText = await createReminderVariant(reminder.text, `Uji kirim "${reminder.name}"`);
-    await sendReminderWithAllTag(client, targetGroup, `🧪 *UJI KIRIM PENGINGAT*\n*${reminder.name}*\n\n${testText}`);
+    await sendReminderWithAllTag(client, destination, `🧪 *UJI KIRIM PENGINGAT*\n*${reminder.name}*\n\n${testText}`);
     return { reminderId: reminder.id, name: reminder.name };
   }
 
   async function sendScheduledReminder(client, isReady, reminderId) {
     const reminder = getReminderById(reminderId);
-    if (!reminder || !reminder.enabled) return;
-    if (!state.enabled) return console.log('Semua reminder sedang dimatikan operator.');
-    if (!isReady) return console.warn(`WhatsApp belum siap; reminder "${reminder.name}" dilewati.`);
-    const targetGroup = botSettingsModel.getTargetGroup();
-    if (!targetGroup) return console.warn('Grup target belum dipilih, reminder dilewati.');
+    if (!reminder || !reminder.enabled) return false;
+    if (!state.enabled) {
+      console.log('Semua reminder sedang dimatikan operator.');
+      return false;
+    }
+    if (!isReady) {
+      console.warn(`WhatsApp belum siap; reminder "${reminder.name}" dilewati.`);
+      return false;
+    }
+    const destination = reminder.targetChatId || botSettingsModel.getTargetGroup();
+    if (!destination) {
+      console.warn(`Tujuan reminder "${reminder.name}" belum dipilih, dilewati.`);
+      return false;
+    }
     try {
       const outgoingText = await createReminderVariant(reminder.text, `Reminder "${reminder.name}"`);
       console.log(`[AI] Reminder "${reminder.name}" siap dikirim.`);
-      await sendReminderWithAllTag(client, targetGroup, outgoingText);
-      const index = reminders.findIndex(storedReminder => storedReminder.id === reminder.id);
-      if (index !== -1) {
-        reminders[index].lastSentAt = new Date().toISOString();
-        persistReminders();
+      await sendReminderWithAllTag(client, destination, outgoingText);
+      if (reminder.oneTime) {
+        deleteReminder(reminder.id);
+        console.log(`Pengingat sekali saja "${reminder.name}" terkirim dan otomatis dihapus.`);
+      } else {
+        const index = reminders.findIndex(storedReminder => storedReminder.id === reminder.id);
+        if (index !== -1) {
+          reminders[index].lastSentAt = new Date().toISOString();
+          persistReminders();
+        }
+        console.log(`Pengingat "${reminder.name}" terkirim (${reminder.cronExpressions.join(' | ')}, ${getPrayerReminderSettings().timezone}).`);
       }
-      console.log(`Pengingat "${reminder.name}" terkirim (${reminder.cronExpressions.join(' | ')}, ${getPrayerReminderSettings().timezone}).`);
+      return true;
     } catch (error) {
       console.error(`Gagal mengirim reminder "${reminder.name}":`, error.message);
+      return false;
     }
   }
 

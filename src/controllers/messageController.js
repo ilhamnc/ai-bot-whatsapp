@@ -21,6 +21,7 @@ import {
   PRAYER_NAMES, prayerTimezoneLabel
 } from '../services/promptService.js';
 import { isDirectChatJid } from '../services/baileysClient.js';
+import { createChatReminderService } from '../services/chatReminderService.js';
 import { handleBotCommand } from './commandController.js';
 
 async function prepareImagePart(msg) {
@@ -55,7 +56,7 @@ async function prepareImagePart(msg) {
 }
 
 const CASUAL_BOT_CALL = /^(?:hai|halo|hei|hey|woi|woy|oi|oy|ping|tes|test|apa kabar|ada apa(?: nih| ni)?|aibot|ibot|bot(?:[-\s]*nya)?)[!?.\s]*$/i;
-const BOT_REQUEST_CUE = /\b(?:apa|kenapa|mengapa|gimana|bagaimana|berapa|kapan|siapa|mana|kah|tolong|bantu|jelasin|jelaskan|buat|bikin|carikan|cari|cek|ringkas|rangkum|terjemahkan|hitung|sebutkan)\b/i;
+const BOT_REQUEST_CUE = /\b(?:apa|kenapa|mengapa|gimana|bagaimana|berapa|kapan|siapa|mana|kah|tolong|bantu|jelasin|jelaskan|buat|bikin|carikan|cari|cek|ringkas|rangkum|terjemahkan|hitung|sebutkan|ingetin|ingatkan|ingatin|jadwalkan|reminder|pengingat|set)\b/i;
 const BOT_CALL_FALLBACKS = [
   'Iya nih, ada yang manggil?',
   'Hadir! Ada apa nih?',
@@ -83,6 +84,7 @@ export function registerMessageRoutes(client, getIsReady, tenant = {}) {
   const aiStyleModel = tenant.aiStyleModel || defaultAiStyleModel;
   const aiService = tenant.aiService || defaultAiService;
   const mentionStore = tenant.mentionStore || defaultMentionStore;
+  const chatReminderService = createChatReminderService(tenant);
   const recentBotCallReplies = new Map();
 
   async function handlePrayerTimeQuestion(msg, question, prayerTimeRequest, senderKey, senderLabel) {
@@ -179,6 +181,10 @@ export function registerMessageRoutes(client, getIsReady, tenant = {}) {
 
       if (!isTargetGroupChat && !isPrivateChat) return;
 
+      // Perintah !reminderku / !hapusreminder serta jawaban konfirmasi pengingat (1/2/3/batal)
+      if (await chatReminderService.handleReminderCommand({ msg, body, isPrivateChat })) return;
+      if (await chatReminderService.handlePendingConfirmation({ msg, body })) return;
+
       const quotedMessage = await getQuotedMessageDetails(msg);
       const isReplyToBot = Boolean(quotedMessage?.fromMe);
       const isReplyToMember = Boolean(quotedMessage && !quotedMessage.fromMe);
@@ -216,6 +222,11 @@ export function registerMessageRoutes(client, getIsReady, tenant = {}) {
 
       const senderLabel = getSenderName(msg);
       const senderKey = getSenderKey(msg);
+
+      // Tangani permintaan buat pengingat langsung lewat chat (sekali saja / permanen)
+      if (!msg.hasImage && await chatReminderService.tryCreateReminderFromChat({ msg, question, isPrivateChat })) {
+        return;
+      }
 
       const prayerTimeRequest = msg.hasImage ? null : getPrayerTimeRequest(question);
       if (prayerTimeRequest) {
