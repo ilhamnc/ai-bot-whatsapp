@@ -13,7 +13,7 @@ if (!process.env.DATA_ENCRYPTION_KEY) {
 }
 
 const [
-  { isReminderCreationIntent, parseReminderRequest },
+  { isReminderCreationIntent, matchConfirmationChoice, parseReminderRequest },
   { createBotSettingsModel },
   { createReminderModel },
   { registerMessageRoutes },
@@ -47,6 +47,26 @@ test('parseReminderRequest mengenali waktu absolut, relatif, dan teks pengingat'
 
   const noTime = parseReminderRequest('ingetin aku beli kopi', 'Asia/Jakarta');
   assert.equal(noTime.missingTime, true);
+
+  const timeFirst = parseReminderRequest('15.14 ingetin makan', 'Asia/Jakarta');
+  assert.equal(timeFirst.missingTime, false);
+  assert.equal(timeFirst.hour, 15);
+  assert.equal(timeFirst.minute, 14);
+  assert.equal(timeFirst.text, 'Makan');
+
+  // Uji typo dan bahasa gaul untuk konfirmasi pengingat
+  assert.equal(matchConfirmationChoice('sekali saj'), 'once');
+  assert.equal(matchConfirmationChoice('skli ajah'), 'once');
+  assert.equal(matchConfirmationChoice('hari ini aja doang'), 'once');
+  assert.equal(matchConfirmationChoice('yg 1'), 'once');
+  assert.equal(matchConfirmationChoice('prmanen'), 'daily');
+  assert.equal(matchConfirmationChoice('tiap hr aja'), 'daily');
+  assert.equal(matchConfirmationChoice('rutinan terus'), 'daily');
+  assert.equal(matchConfirmationChoice('senin sampe jumat'), 'weekdays');
+  assert.equal(matchConfirmationChoice('hari kerja aja'), 'weekdays');
+  assert.equal(matchConfirmationChoice('gajadi deh'), 'cancel');
+  assert.equal(matchConfirmationChoice('gausah'), 'cancel');
+  assert.equal(matchConfirmationChoice('btl'), 'cancel');
 });
 
 test('alur chat interaktif: buat pengingat sekali saja (otomatis hapus setelah kirim) dan permanen', async () => {

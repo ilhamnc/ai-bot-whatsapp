@@ -150,13 +150,16 @@ export function parseReminderRequest(text, timeZone = 'Asia/Jakarta', now = new 
 
   // Bersihkan kata perintah di awal untuk mendapatkan isi pesan pengingat
   let reminderText = working
+    .replace(/\s+/g, ' ')
+    .trim()
     .replace(/^(?:tolong\s+|coba\s+|eh\s+|hei\s+|hai\s+)*/i, '')
     .replace(/^(?:ingetin|ingatkan|ingatin|buat(?:kan)?|bikin(?:kan)?|tambah(?:kan)?|set|jadwalkan)\s+/i, '')
     .replace(/^(?:aku|saya|gue|gw|kami|kita|grup(?:\s+ini)?)\s+/i, '')
     .replace(/^(?:reminder|pengingat)\s*/i, '')
     .replace(/\b(?:tiap\s+hari|setiap\s+hari|harian|permanen|rutin|sekali\s+(?:ini\s+)?(?:saja|aja)|kali\s+ini\s+(?:saja|aja)|nanti|pada)\b/gi, ' ')
-    .replace(/^(?:buat|untuk|tentang|soal|bahwa|kalau|kalo|agar|supaya|:|-)+\s+/i, '')
     .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:buat|untuk|tentang|soal|bahwa|kalau|kalo|agar|supaya|:|-)+\s+/i, '')
     .trim();
 
   if (!reminderText) reminderText = 'Pengingat terjadwal';
@@ -170,6 +173,40 @@ export function parseReminderRequest(text, timeZone = 'Asia/Jakarta', now = new 
     runAt: runDate.toISOString(),
     formattedRunAt: formatRunAt(runDate, timeZone)
   };
+}
+
+export function matchConfirmationChoice(body) {
+  const clean = String(body || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean || clean.length > 60) return '';
+
+  // 1. Pembatalan (typo & bahasa santai/gaul)
+  if (/\b(?:batal\w*|batl|btl|cancel\w*|cncl|ga\s*jadi|gak\s*jadi|gk\s*jadi|g\s*jadi|gajadi|gakjadi|ngga\w*\s*jadi|tidak\s*jadi|tdk\s*jadi|ga\s*usah|gak\s*usah|gk\s*usah|g\s*usah|gausah|gakusah|jangan|jgn|skip|stop|nope)\b/i.test(clean)) {
+    return 'cancel';
+  }
+
+  // 2. Pilihan 3: Senin–Jumat / hari kerja (dicek sebelum harian agar "permanen senin-jumat" masuk ke sini)
+  if (/^(?:(?:no|nomor|pilihan|opsi|yg|yang)\s+)?(?:3|tiga)\b/i.test(clean)
+    || /\b(?:senin[\s-]*(?:s\/?d|sampai|sampe|ke)?[\s-]*jumat|sen[\s-]*jum|senjum|hari\s*kerja|hr\s*kerja|weekday\w*)\b/i.test(clean)) {
+    return 'weekdays';
+  }
+
+  // 3. Pilihan 1: Sekali saja / kali ini aja (typo & bahasa gaul)
+  if (/^(?:(?:no|nomor|pilihan|opsi|yg|yang)\s+)?(?:1|satu|1x|1\s*kali|satu\s*kali)\b/i.test(clean)
+    || /\b(?:se?k[ae]?l[iy]\w*|skli|skali|kali\s*ini|skrg\s*aj\w*|sekarang\s*aj\w*|hari\s*ini\s*aj\w*|hr\s*ini\s*aj\w*|besok\s*aj\w*|bsk\s*aj\w*|cuma\w*\s*se?kali|cukup\s*se?kali|one\s*time|onetime|once|doang|doank|tok)\b/i.test(clean)) {
+    return 'once';
+  }
+
+  // 4. Pilihan 2: Permanen / rutin tiap hari (typo & bahasa gaul)
+  if (/^(?:(?:no|nomor|pilihan|opsi|yg|yang)\s+)?(?:2|dua)\b/i.test(clean)
+    || /\b(?:pe?rm[ae]n\w*|rutin\w*|tiap\s*h[ae]?r\w*|setiap\s*h[ae]?r\w*|stiap\s*h[ae]?r\w*|tphari|harian|daily|terus\w*|selama\w*|selalu|slalu|berulang|tetap|ttp)\b/i.test(clean)) {
+    return 'daily';
+  }
+
+  return '';
 }
 
 export function createChatReminderService(tenant = {}) {
@@ -198,30 +235,29 @@ export function createChatReminderService(tenant = {}) {
     return String(msg.author || msg.from || '').trim();
   }
 
-  async function handlePendingConfirmation({ msg, body }) {
+  async function handlePendingConfirmation({ msg, body, isReplyToBot = false, isPrivateChat = false }) {
     cleanupExpiredDrafts();
     const senderId = getSenderKeyForReminder(msg);
     const key = getDraftKey(msg.from, senderId);
     const draft = pendingDrafts.get(key);
     if (!draft) return false;
 
-    const lower = String(body || '').trim().toLowerCase();
-    if (/^(?:batal|cancel|ga\s*jadi|gak\s*jadi|tidak\s*jadi|nggak\s*jadi|stop)$/i.test(lower)) {
+    const choice = matchConfirmationChoice(body);
+    if (choice === 'cancel') {
       pendingDrafts.delete(key);
       await msg.reply('Oke, pembuatan pengingat dibatalkan.');
       return true;
     }
 
-    let mode = '';
-    if (/^(?:1|sekali(?:\s+(?:ini\s+)?(?:saja|aja))?|kali\s+ini(?:\s+(?:saja|aja))?|one\s*time)$/i.test(lower)) {
-      mode = 'once';
-    } else if (/^(?:2|permanen|rutin|tiap\s+hari|setiap\s+hari|harian|daily)$/i.test(lower)) {
-      mode = 'daily';
-    } else if (/^(?:3|senin[\s-]+jumat|hari\s+kerja|weekday|weekdays)$/i.test(lower)) {
-      mode = 'weekdays';
-    } else {
+    if (!choice) {
+      if (isReplyToBot || isPrivateChat) {
+        await msg.reply('Pilihannya belum dikenali. Balas *1* (sekali aja), *2* (permanen tiap hari), *3* (Senin–Jumat), atau *batal*.');
+        return true;
+      }
       return false;
     }
+
+    const mode = choice;
 
     pendingDrafts.delete(key);
     const reminderModel = getReminderModel();

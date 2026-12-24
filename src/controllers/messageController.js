@@ -181,13 +181,15 @@ export function registerMessageRoutes(client, getIsReady, tenant = {}) {
 
       if (!isTargetGroupChat && !isPrivateChat) return;
 
-      // Perintah !reminderku / !hapusreminder serta jawaban konfirmasi pengingat (1/2/3/batal)
+      // Perintah !reminderku / !hapusreminder
       if (await chatReminderService.handleReminderCommand({ msg, body, isPrivateChat })) return;
-      if (await chatReminderService.handlePendingConfirmation({ msg, body })) return;
 
       const quotedMessage = await getQuotedMessageDetails(msg);
       const isReplyToBot = Boolean(quotedMessage?.fromMe);
       const isReplyToMember = Boolean(quotedMessage && !quotedMessage.fromMe);
+
+      // Jawaban konfirmasi pengingat (1/2/3/sekali/permanen/batal)
+      if (await chatReminderService.handlePendingConfirmation({ msg, body, isReplyToBot, isPrivateChat })) return;
 
       let question = '';
       if (isPrivateChat) {
