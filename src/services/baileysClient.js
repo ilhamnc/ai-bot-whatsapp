@@ -427,8 +427,12 @@ export class BaileysClient extends EventEmitter {
   async sendMessage(chatId, text, options = {}) {
     if (!this.socket) throw new Error('WhatsApp belum terhubung.');
     const mentionAll = options.extra?.nonJidMentions === 1;
-    const sent = await this.socket.sendMessage(chatId, { text: String(text), ...(mentionAll ? { mentionAll: true } : {}) },
-      options.quoted ? { quoted: options.quoted } : {});
+    const mentions = Array.isArray(options.mentions) && options.mentions.length ? options.mentions : null;
+    const sent = await this.socket.sendMessage(
+      chatId,
+      { text: String(text), ...(mentionAll ? { mentionAll: true } : {}), ...(mentions ? { mentions } : {}) },
+      options.quoted ? { quoted: options.quoted } : {}
+    );
     if (sent) this.emit('message_create', this.normalizeMessage(sent));
     return sent;
   }

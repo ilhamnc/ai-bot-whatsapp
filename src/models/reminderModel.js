@@ -14,12 +14,14 @@ const MAX_DAILY_TIMES = 10;
 const PRAYER_KEYS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 const legacyReminderText = readSecureText(messageFile, '').trim();
 
-export function sendReminderWithAllTag(client, chatId, text) {
+export function sendReminderWithAllTag(client, chatId, text, options = {}) {
   if (!String(chatId || '').endsWith('@g.us') || !/@(?:semua|all)\b/i.test(text)) {
-    return client.sendMessage(chatId, text);
+    return Object.keys(options || {}).length
+      ? client.sendMessage(chatId, text, options)
+      : client.sendMessage(chatId, text);
   }
   const body = text.replace(/@(?:semua|all)\b/gi, '@all');
-  return client.sendMessage(chatId, body, { extra: { nonJidMentions: 1 } });
+  return client.sendMessage(chatId, body, { ...options, extra: { nonJidMentions: 1 } });
 }
 
 function getMentionTokens(text) {
@@ -348,7 +350,19 @@ export function createReminderModel({
     try {
       const outgoingText = await createReminderVariant(reminder.text, `Reminder "${reminder.name}"`);
       console.log(`[AI] Reminder "${reminder.name}" siap dikirim.`);
-      await sendReminderWithAllTag(client, destination, outgoingText);
+      const isGroupDest = String(destination).endsWith('@g.us');
+      const hasAllTag = /@(?:semua|all)\b/i.test(outgoingText);
+      const creatorJid = String(reminder.createdBy || '').trim();
+      const canMentionCreator = isGroupDest && !hasAllTag && /@(?:s\.whatsapp\.net|c\.us|lid)$/i.test(creatorJid);
+      if (canMentionCreator) {
+        const mentionHandle = creatorJid.split('@')[0].split(':')[0];
+        const taggedText = outgoingText.includes(`@${mentionHandle}`)
+          ? outgoingText
+          : `@${mentionHandle} ${outgoingText}`;
+        await sendReminderWithAllTag(client, destination, taggedText, { mentions: [creatorJid] });
+      } else {
+        await sendReminderWithAllTag(client, destination, outgoingText);
+      }
       if (reminder.oneTime) {
         deleteReminder(reminder.id);
         console.log(`Pengingat sekali saja "${reminder.name}" terkirim dan otomatis dihapus.`);

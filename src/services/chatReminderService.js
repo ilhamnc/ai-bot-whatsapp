@@ -128,7 +128,7 @@ export function parseReminderRequest(text, timeZone = 'Asia/Jakarta', now = new 
           hour,
           minute
         }, timeZone);
-        if (dayOffset === 0 && runDate.getTime() <= now.getTime() + 15_000) {
+        if (dayOffset === 0 && runDate.getTime() < now.getTime() - 5_000) {
           const nextDay = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day + 1));
           runDate = zonedDateTimeToUtc({
             year: nextDay.getUTCFullYear(),
