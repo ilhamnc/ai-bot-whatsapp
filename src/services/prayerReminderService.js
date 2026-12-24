@@ -1,10 +1,7 @@
 // Mengambil jadwal shalat harian dari AlAdhan (metode Kemenag RI) dan mengirim pesan terpisah.
 import cron from 'node-cron';
-import { getTargetGroup } from '../models/botSettingsModel.js';
-import {
-  createReminderVariant, getPrayerReminderSettings, markPrayerReminderSent,
-  prayerReminderAlreadySent, sendReminderWithAllTag, state
-} from '../models/reminderModel.js';
+import { defaultBotSettingsModel } from '../models/botSettingsModel.js';
+import { defaultReminderModel, sendReminderWithAllTag } from '../models/reminderModel.js';
 
 const PRAYER_TIMES = [
   { key: 'Fajr', name: 'Subuh' },
@@ -14,10 +11,8 @@ const PRAYER_TIMES = [
   { key: 'Isha', name: 'Isya' }
 ];
 
-let cachedSchedule = null;
-let retryAfter = 0;
-let retryKey = '';
-let lastErrorMessage = '';
+const scheduleCache = new Map();
+const retryState = new Map();
 
 function getLocalParts(date, timezone) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -29,17 +24,18 @@ function getLocalParts(date, timezone) {
 
 async function loadPrayerTimes(settings, localDate) {
   const cacheKey = `${settings.city}|${settings.country}|${settings.timezone}|${localDate}`;
-  if (cachedSchedule?.cacheKey === cacheKey) {
-    return cachedSchedule;
+  if (scheduleCache.has(cacheKey)) {
+    return scheduleCache.get(cacheKey);
   }
-  if (retryKey === cacheKey && Date.now() < retryAfter) return null;
+  const retry = retryState.get(cacheKey);
+  if (retry && Date.now() < retry.retryAfter) return null;
 
   const [year, month, day] = localDate.split('-');
   const url = new URL(`https://api.aladhan.com/v1/timingsByCity/${day}-${month}-${year}`);
   url.searchParams.set('city', settings.city);
   url.searchParams.set('country', settings.country);
-  url.searchParams.set('method', '20'); // Kementerian Agama Republik Indonesia
-  url.searchParams.set('school', '0'); // Syafi'i
+  url.searchParams.set('method', '20');
+  url.searchParams.set('school', '0');
   url.searchParams.set('timezonestring', settings.timezone);
 
   try {
@@ -54,30 +50,27 @@ async function loadPrayerTimes(settings, localDate) {
       if (!time) throw new Error(`Waktu ${prayer.name} tidak tersedia dari API.`);
       cleanTimings[prayer.key] = time;
     }
-    cachedSchedule = {
-      cacheKey: `${settings.city}|${settings.country}|${settings.timezone}|${localDate}`,
-      date: localDate,
-      timings: cleanTimings
-    };
-    retryAfter = 0;
-    retryKey = '';
-    lastErrorMessage = '';
-    return cachedSchedule;
+    const entry = { cacheKey, date: localDate, timings: cleanTimings };
+    if (scheduleCache.size > 50) scheduleCache.clear();
+    scheduleCache.set(cacheKey, entry);
+    retryState.delete(cacheKey);
+    return entry;
   } catch (error) {
-    retryAfter = Date.now() + 15 * 60 * 1000;
-    retryKey = cacheKey;
-    if (lastErrorMessage !== error.message) {
+    const prev = retryState.get(cacheKey);
+    retryState.set(cacheKey, { retryAfter: Date.now() + 15 * 60 * 1000, lastErrorMessage: error.message });
+    if (prev?.lastErrorMessage !== error.message) {
       console.warn(`[SHALAT] Jadwal ${settings.city}, ${settings.country} belum tersedia: ${error.message}`);
-      lastErrorMessage = error.message;
     }
     return null;
   }
 }
 
-async function checkPrayerReminders(client, getIsReady) {
-  const settings = getPrayerReminderSettings();
-  const targetGroup = getTargetGroup();
-  if (!settings.enabled || !state.enabled || !targetGroup || !getIsReady()) return;
+async function checkPrayerReminders(client, getIsReady, tenant = {}) {
+  const botSettingsModel = tenant.botSettingsModel || defaultBotSettingsModel;
+  const reminderModel = tenant.reminderModel || defaultReminderModel;
+  const settings = reminderModel.getPrayerReminderSettings();
+  const targetGroup = botSettingsModel.getTargetGroup();
+  if (!settings.enabled || !reminderModel.state.enabled || !targetGroup || !getIsReady()) return;
 
   const now = new Date();
   const local = getLocalParts(now, settings.timezone);
@@ -90,17 +83,17 @@ async function checkPrayerReminders(client, getIsReady) {
     if (!settings.enabledPrayers.includes(prayer.key)) continue;
     if (schedule.timings[prayer.key] !== currentTime) continue;
     const sentKey = `${localDate}:${prayer.key}`;
-    if (prayerReminderAlreadySent(sentKey)) continue;
+    if (reminderModel.prayerReminderAlreadySent(sentKey)) continue;
 
     const originalText = settings.messages[prayer.key];
     if (!originalText.trim()) {
       console.warn(`[SHALAT] Pesan ${prayer.name} kosong; pengingat dilewati.`);
       continue;
     }
-    const message = await createReminderVariant(originalText, `Pengingat shalat ${prayer.name}`);
+    const message = await reminderModel.createReminderVariant(originalText, `Pengingat shalat ${prayer.name}`);
     try {
       await sendReminderWithAllTag(client, targetGroup, message);
-      markPrayerReminderSent(sentKey);
+      reminderModel.markPrayerReminderSent(sentKey);
       console.log(`[SHALAT] Pengingat ${prayer.name} terkirim pukul ${currentTime} (${settings.city}, ${settings.timezone}).`);
     } catch (error) {
       console.error(`[SHALAT] Gagal mengirim pengingat ${prayer.name}:`, error.message);
@@ -110,16 +103,13 @@ async function checkPrayerReminders(client, getIsReady) {
 
 export async function previewPrayerTimes(settings) {
   const local = getLocalParts(new Date(), settings.timezone);
-  // Preview memakai lokasi yang sedang diisi, tanpa mengubah pengaturan tersimpan.
-  const previousCache = cachedSchedule;
   const schedule = await loadPrayerTimes(settings, `${local.year}-${local.month}-${local.day}`);
   if (schedule) {
-    cachedSchedule = previousCache?.cacheKey === schedule.cacheKey ? previousCache : schedule;
     return { date: schedule.date, timezone: settings.timezone, timings: schedule.timings };
   }
   return null;
 }
 
-export function createPrayerReminderTask(client, getIsReady) {
-  return cron.schedule('* * * * *', () => checkPrayerReminders(client, getIsReady), { timezone: 'UTC', noOverlap: true });
+export function createPrayerReminderTask(client, getIsReady, tenant = {}) {
+  return cron.schedule('* * * * *', () => checkPrayerReminders(client, getIsReady, tenant), { timezone: 'UTC', noOverlap: true });
 }

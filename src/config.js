@@ -139,7 +139,7 @@ export function validateConfig() {
     return key && !key.startsWith('isi_api_key_');
   });
   if (!hasUsableAiKey) {
-    errors.push('Isi minimal satu API key provider dalam urutan model: GROQ_API_KEY untuk Groq atau GEMINI_API_KEY untuk Gemini.');
+    console.warn('[KONFIGURASI] Belum ada API key AI di .env; isi API key melalui dashboard (Pengaturan → API Key & Model).');
   }
   try {
     validateEncryptionKey();
@@ -160,7 +160,7 @@ export function validateConfig() {
     }
   }
 
-  // Validasi dashboard publik digabung agar startup menampilkan semua kesalahan sekaligus.
+  // Validasi opsional akun admin awal dari .env bila diisi.
   const dashboardHost = process.env.DASHBOARD_HOST?.trim() || '127.0.0.1';
   const dashboardUser = process.env.DASHBOARD_USER?.trim() || '';
   const dashboardPassword = process.env.DASHBOARD_PASSWORD || '';
@@ -168,11 +168,8 @@ export function validateConfig() {
   if ((dashboardUser && !dashboardPassword) || (!dashboardUser && dashboardPassword)) {
     errors.push('DASHBOARD_USER dan DASHBOARD_PASSWORD harus diisi bersama.');
   }
-  if (!dashboardIsLocal && !dashboardUser) {
-    errors.push('Dashboard menerima koneksi luar. Isi DASHBOARD_USER dan DASHBOARD_PASSWORD.');
-  }
-  if (!dashboardIsLocal && dashboardPassword.length < 16) {
-    errors.push('DASHBOARD_PASSWORD untuk akses dari luar harus memiliki minimal 16 karakter.');
+  if (!dashboardIsLocal && dashboardPassword && dashboardPassword.length < 12) {
+    errors.push('DASHBOARD_PASSWORD untuk akses dari luar harus memiliki minimal 12 karakter.');
   }
 
   if (errors.length) {

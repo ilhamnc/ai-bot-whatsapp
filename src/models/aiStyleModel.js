@@ -1,10 +1,9 @@
-// Preferensi gaya bahasa AiBot disimpan terenkripsi bersama data runtime.
+// Preferensi gaya bahasa AiBot disimpan terenkripsi per pengguna.
 import fs from 'node:fs';
 import path from 'node:path';
-import { stateDir } from '../config.js';
+import { stateDir as defaultStateDir } from '../config.js';
 import { readSecureJson, writeSecureJson } from '../services/encryptionService.js';
 
-const styleFile = path.join(stateDir, 'ai-style.json');
 export const MAX_AI_STYLE_CHARACTERS = 3000;
 
 export const AI_STYLE_PRESETS = [
@@ -36,38 +35,53 @@ export const AI_STYLE_PRESETS = [
 
 export const DEFAULT_AI_STYLE = AI_STYLE_PRESETS[0].instruction;
 
-function loadStyle() {
-  const saved = readSecureJson(styleFile, {});
-  return typeof saved?.styleInstruction === 'string'
-    ? saved.styleInstruction.slice(0, MAX_AI_STYLE_CHARACTERS)
-    : '';
-}
+export function createAiStyleModel({ stateDir = defaultStateDir } = {}) {
+  const styleFile = path.join(stateDir, 'ai-style.json');
 
-let styleInstruction = loadStyle();
+  function loadStyle() {
+    const saved = readSecureJson(styleFile, {});
+    return typeof saved?.styleInstruction === 'string'
+      ? saved.styleInstruction.slice(0, MAX_AI_STYLE_CHARACTERS)
+      : '';
+  }
 
-export function getAiStyleInstruction() {
-  return styleInstruction || DEFAULT_AI_STYLE;
-}
+  let styleInstruction = loadStyle();
 
-export function getAiStyleSettings() {
+  function getAiStyleInstruction() {
+    return styleInstruction || DEFAULT_AI_STYLE;
+  }
+
+  function getAiStyleSettings() {
+    return {
+      styleInstruction: getAiStyleInstruction(),
+      defaultStyle: DEFAULT_AI_STYLE,
+      presets: AI_STYLE_PRESETS,
+      isCustom: Boolean(styleInstruction) && styleInstruction !== DEFAULT_AI_STYLE
+    };
+  }
+
+  function saveAiStyleSettings(input) {
+    if (typeof input?.styleInstruction !== 'string') {
+      throw new Error('Isi gaya bahasa harus berupa teks.');
+    }
+    const nextStyle = input.styleInstruction.trim();
+    if (nextStyle.length > MAX_AI_STYLE_CHARACTERS) {
+      throw new Error(`Gaya bahasa maksimal ${MAX_AI_STYLE_CHARACTERS} karakter.`);
+    }
+    styleInstruction = nextStyle;
+    fs.mkdirSync(stateDir, { recursive: true });
+    writeSecureJson(styleFile, { styleInstruction });
+    return getAiStyleSettings();
+  }
+
   return {
-    styleInstruction: getAiStyleInstruction(),
-    defaultStyle: DEFAULT_AI_STYLE,
-    presets: AI_STYLE_PRESETS,
-    isCustom: Boolean(styleInstruction) && styleInstruction !== DEFAULT_AI_STYLE
+    getAiStyleInstruction,
+    getAiStyleSettings,
+    saveAiStyleSettings
   };
 }
 
-export function saveAiStyleSettings(input) {
-  if (typeof input?.styleInstruction !== 'string') {
-    throw new Error('Isi gaya bahasa harus berupa teks.');
-  }
-  const nextStyle = input.styleInstruction.trim();
-  if (nextStyle.length > MAX_AI_STYLE_CHARACTERS) {
-    throw new Error(`Gaya bahasa maksimal ${MAX_AI_STYLE_CHARACTERS} karakter.`);
-  }
-  styleInstruction = nextStyle;
-  fs.mkdirSync(stateDir, { recursive: true });
-  writeSecureJson(styleFile, { styleInstruction });
-  return getAiStyleSettings();
-}
+export const defaultAiStyleModel = createAiStyleModel({ stateDir: defaultStateDir });
+export const getAiStyleInstruction = () => defaultAiStyleModel.getAiStyleInstruction();
+export const getAiStyleSettings = () => defaultAiStyleModel.getAiStyleSettings();
+export const saveAiStyleSettings = input => defaultAiStyleModel.saveAiStyleSettings(input);

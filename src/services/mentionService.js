@@ -1,28 +1,38 @@
 // Layanan deteksi sebutan (mention), pembersihan teks panggilan, dan ekstraksi pesan kutipan.
 import fs from 'node:fs';
-import { stateDir, botMentionIdsFile } from '../config.js';
+import path from 'node:path';
+import { stateDir as defaultStateDir } from '../config.js';
 import { readSecureJson, writeSecureJson } from './encryptionService.js';
 
-// 1. Tag eksplisit @AiBot, @iBot, @bot, @~AiBot, @~iBot, @~AiBot 🤖
 const ROBUST_BOT_NAME_MENTION = /@~?(?:AiBot|ibot|bot)(?=$|[\s\p{P}\p{S}\p{Cf}])/iu;
 const BOT_NAME_ONLY = /^@?~?(?:aibot|ibot|bot)[!?.]*$/i;
 const BOT_SELF_REFERENCE = /\b(?:aibot|ibot|bot[-\s]*nya)\b/i;
 const BOT_WORD_REFERENCE = /\b(?:aibot|ibot|bot)\b/i;
-
-// 2. Awalan pesan dengan aibot / ibot / bot (contoh: "ibot, ini apa?", "bot: halo", "aibot tolong")
 const NATURAL_BOT_PREFIX = /^(?:@~?(?:aibot|ibot|bot)|aibot|ibot|bot)\s*[,:\s]\s*/i;
-
-// 3. Akhiran pesan atau kalimat yang memanggil aibot / ibot / bot (contoh: "Ini enak ga ibot?", "gimana bot?", "bisa bantu ga aibot?")
 const NATURAL_BOT_SUFFIX = /[\s,.:;!?]+(?:aibot|ibot|bot)\s*[?!.,]*$/i;
-
-// Pertanyaan yang menyebut bot sebagai subjek juga merupakan panggilan, misalnya "bot-nya kok diam?".
 const BOT_REFERENCE_QUESTION = /\b(?:aibot|ibot|bot)(?:[-\s]*nya)?\b(?=[^.!?\n]{0,100}(?:\?|\bkah\b|\bkok\b|\bkenapa\b|\bgimana\b|\bapa\b))/i;
-
-// 4. Panggilan vokatif langsung di dalam kalimat (contoh: "menurut ibot gimana?", "tolong bot", "tanya aibot")
 const NATURAL_BOT_VOCATIVE = /\b(?:halo|hai|pagi|siang|sore|malam|tolong|menurut|tanya|ke)\s+(?:aibot|ibot|bot)\b/i;
 
-let botMentionIds = readSecureJson(botMentionIdsFile, []);
-if (!Array.isArray(botMentionIds)) botMentionIds = [];
+export function createMentionStore({ stateDir = defaultStateDir } = {}) {
+  const mentionFile = path.join(stateDir, 'bot-mention-ids.json');
+  let botMentionIds = readSecureJson(mentionFile, []);
+  if (!Array.isArray(botMentionIds)) botMentionIds = [];
+
+  function registeredMentionIds() {
+    return botMentionIds.filter(id => typeof id === 'string');
+  }
+
+  function saveBotMentionId(id) {
+    const ids = [...new Set([...registeredMentionIds(), id])];
+    fs.mkdirSync(stateDir, { recursive: true });
+    writeSecureJson(mentionFile, ids);
+    botMentionIds = ids;
+  }
+
+  return { registeredMentionIds, saveBotMentionId };
+}
+
+export const defaultMentionStore = createMentionStore({ stateDir: defaultStateDir });
 
 export function normalizeMentionId(id) {
   if (typeof id === 'string') return id.toLowerCase();
@@ -37,14 +47,11 @@ export function normalizeMentionText(text) {
 }
 
 export function registeredMentionIds() {
-  return botMentionIds.filter(id => typeof id === 'string');
+  return defaultMentionStore.registeredMentionIds();
 }
 
 export function saveBotMentionId(id) {
-  const ids = [...new Set([...registeredMentionIds(), id])];
-  fs.mkdirSync(stateDir, { recursive: true });
-  writeSecureJson(botMentionIdsFile, ids);
-  botMentionIds = ids;
+  return defaultMentionStore.saveBotMentionId(id);
 }
 
 export function hasBotNameMention(text) {
@@ -74,14 +81,14 @@ export function hasOwnPhoneNumberMention(text, client, extraIds = []) {
   return writtenNumbers.some(number => ownNumbers.has(number));
 }
 
-export async function isCalledWithMention(msg, text, client) {
+export async function isCalledWithMention(msg, text, client, mentionStore = defaultMentionStore) {
   if (hasBotNameMention(text)) return true;
   const mentions = (Array.isArray(msg.mentionedIds) ? msg.mentionedIds : [])
     .map(normalizeMentionId).filter(Boolean);
   if (mentions.length === 0) return false;
   const extraIds = (process.env.BOT_MENTION_IDS || '')
     .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-  const savedIds = [...extraIds, ...registeredMentionIds()];
+  const savedIds = [...extraIds, ...mentionStore.registeredMentionIds()];
   if (typeof client?.isOwnMention === 'function' && await client.isOwnMention(msg.mentionedIds, savedIds)) {
     return true;
   }
@@ -99,11 +106,6 @@ export function removeBotTag(text) {
     .trim();
 }
 
-/**
- * Ekstrak teks pertanyaan dari body pesan, baik diawali !ai, mention @AiBot, maupun awalan/akhiran kata bot.
- * @param {string} body
- * @returns {string}
- */
 export function extractQuestionText(body) {
   const raw = String(body || '').trim();
   if (/^!ai(?:\s|$)/i.test(raw)) {
@@ -113,19 +115,12 @@ export function extractQuestionText(body) {
     .replace(/^@?\d+@(lid|c\.us)\s*/i, '')
     .replace(/^@\d+\s*/i, '')
     .trim();
-
-  // Bersihkan sisa tanda tanya tunggal jika sebelumnya hanya berupa "@AiBot ?"
   if (cleaned === '?' || cleaned === '??' || cleaned === '???') {
     return '';
   }
   return cleaned;
 }
 
-/**
- * Membaca detail pesan kutipan WhatsApp (baik mengutip pesan AiBot maupun pesan anggota lain).
- * @param {object} msg
- * @returns {Promise<{ body: string, fromMe: boolean, participant?: string }|null>}
- */
 export async function getQuotedMessageDetails(msg) {
   if (!msg?.hasQuotedMsg && !msg?._data?.quotedMsg) return null;
   let body = '';

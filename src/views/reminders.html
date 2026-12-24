@@ -447,6 +447,16 @@
     .arsip-item { background: var(--surface-soft); border: 1px solid var(--garis-subtle); border-radius: 8px; padding: 9px 11px; font-size: 13px; }
     .arsip-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--redup); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
     .arsip-isi { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--teks-isi); }
+    .log-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 300px; overflow: auto; }
+    .log-item { background: var(--surface-soft); border: 1px solid var(--garis-subtle); border-left: 3px solid var(--garis-terang); border-radius: 7px; padding: 7px 10px; font-size: 12.5px; }
+    .log-item.error { border-left-color: var(--merah); background: var(--merah-bg); }
+    .log-item.warn { border-left-color: var(--kuning-bar); background: var(--kuning-bg); }
+    .log-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: var(--redup); margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+    .log-badge { font-weight: 700; font-size: 10.5px; padding: 1px 6px; border-radius: 4px; text-transform: uppercase; background: var(--panel2); color: var(--teks); }
+    .log-item.error .log-badge { background: var(--merah); color: #fff; }
+    .log-item.warn .log-badge { background: var(--kuning-bar); color: #fff; }
+    .log-msg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--teks-isi); }
+    [hidden] { display: none !important; }
 
     @media(max-width: 720px) {
       header { flex-direction: column; align-items: stretch; gap: 12px; }
@@ -464,9 +474,10 @@
   <header>
     <div class="header-brand">
       <h1>AiBot WhatsApp</h1>
-      <p>Pengingat grup, jadwal shalat, dan pengaturan bot.</p>
+      <p id="headerSubJudul">Pengingat grup, jadwal shalat, dan pengaturan bot.</p>
     </div>
     <div class="aksi-header">
+      <span id="userPill" class="bantuan" style="padding:5px 10px; border:1px solid var(--garis); border-radius:999px; font-weight:600; font-size:12.5px" hidden></span>
       <button id="toggleTema" class="tema-btn" type="button" role="switch" aria-checked="false" aria-label="Ganti tema gelap atau terang">
         <svg id="temaIkon" class="ikon" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <span id="temaLabel">Gelap</span>
@@ -478,13 +489,20 @@
       <button id="bukaPengaturanLokasi" type="button">
         <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
         <span>Pengaturan</span>
+        <span id="badgePendingHeader" style="background:var(--merah); color:#fff; border-radius:999px; padding:1px 6px; font-size:11px; margin-left:4px" hidden>0</span>
       </button>
       <button id="tambahPengingat" class="utama" type="button">
         <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span>Tambah</span>
       </button>
+      <button id="tombolLogout" type="button" title="Keluar dari akun">Keluar</button>
     </div>
   </header>
+
+  <div id="bannerApiKey" class="kartu" style="background:var(--kuning-bg); border-color:var(--kuning-garis); color:var(--kuning); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px" hidden>
+    <span><strong>API Key AI belum diatur.</strong> Isi Groq, Gemini, atau OpenAI API key Anda sendiri agar fitur AI aktif di WhatsApp.</span>
+    <button id="bukaAiConfigCepat" class="utama" type="button">Atur API Key &amp; Model</button>
+  </div>
 
   <section class="bilah-atas">
     <label class="options">
@@ -633,10 +651,12 @@
     <nav class="menu-pengaturan" aria-label="Menu pengaturan">
       <button id="menuWaBot" class="terpilih" type="button">WhatsApp Bot</button>
       <button id="menuGrupBot" type="button">Grup Target</button>
+      <button id="menuAiConfig" type="button">API Key &amp; Model</button>
       <button id="menuZonaWaktu" type="button">Lokasi &amp; Waktu</button>
-      <button id="menuGayaAi" type="button">Gaya Bahasa AI</button>
+      <button id="menuGayaAi" type="button">Mode Bahasa Bot</button>
       <button id="menuBackup" type="button">Backup &amp; Impor</button>
-      <button id="menuServerArsip" type="button">Server &amp; Arsip</button>
+      <button id="menuServerArsip" type="button" data-admin-only hidden>Monitoring VPS</button>
+      <button id="menuAdminUsers" type="button" data-admin-only hidden>Manajemen User <span id="badgePendingTab" style="background:var(--merah); color:#fff; border-radius:999px; padding:1px 6px; font-size:11px; margin-left:4px" hidden>0</span></button>
     </nav>
     <div id="pesanPengaturan" class="status-pengaturan" role="status" aria-live="polite"></div>
 
@@ -655,11 +675,69 @@
         <div id="opsiAkunWa" class="akun-options"></div>
       </details>
       <div class="daftar-tombol">
+        <button id="hubungkanWa" class="utama" type="button" hidden>Hubungkan WhatsApp</button>
         <button id="gunakanAkunWa" type="button">Gunakan Akun Ini</button>
         <button id="tambahAkunWa" class="utama" type="button">+ Tautkan Nomor Baru</button>
         <button id="lepasAkunWa" class="hapus" type="button">Lepas Nomor Aktif</button>
       </div>
       <p class="bantuan" style="margin-top:10px">Tombol × pada dropdown menghapus riwayat sesi lokal akun tersebut.</p>
+    </section>
+
+    <!-- PANEL API KEY & MODEL AI -->
+    <section id="panelAiConfig" class="pengaturan-bagian" aria-labelledby="judulAiConfig" hidden>
+      <h3 id="judulAiConfig">API Key &amp; Model AI</h3>
+      <p class="bantuan" style="margin-bottom:12px">Setiap pengguna menggunakan API key miliknya sendiri (disimpan terenkripsi AES-256-GCM). Kosongkan kolom key jika tidak ingin mengubah key yang sudah tersimpan.</p>
+
+      <div style="display:grid; gap:10px; margin-bottom:14px">
+        <div>
+          <label class="label-field" for="inputGroqKey">Groq API Key <span id="statusGroqKey" class="bantuan"></span></label>
+          <div style="display:flex; gap:8px">
+            <input id="inputGroqKey" type="password" autocomplete="off" placeholder="gsk_..." style="flex:1">
+            <button id="hapusGroqKey" type="button" class="hapus" hidden>Hapus</button>
+          </div>
+        </div>
+        <div>
+          <label class="label-field" for="inputGeminiKey">Gemini API Key <span id="statusGeminiKey" class="bantuan"></span></label>
+          <div style="display:flex; gap:8px">
+            <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="AIza..." style="flex:1">
+            <button id="hapusGeminiKey" type="button" class="hapus" hidden>Hapus</button>
+          </div>
+        </div>
+        <div>
+          <label class="label-field" for="inputOpenAiKey">OpenAI API Key (Opsional) <span id="statusOpenAiKey" class="bantuan"></span></label>
+          <div style="display:flex; gap:8px">
+            <input id="inputOpenAiKey" type="password" autocomplete="off" placeholder="sk-..." style="flex:1">
+            <button id="hapusOpenAiKey" type="button" class="hapus" hidden>Hapus</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px">
+        <label class="label-field" for="pilihModeModel">Pemilihan Model AI</label>
+        <select id="pilihModeModel">
+          <option value="auto">Otomatis (Disarankan — otomatis menyesuaikan API key yang diisi)</option>
+          <option value="custom">Custom (Tentukan urutan provider:model secara manual)</option>
+        </select>
+      </div>
+
+      <div id="wrapCustomModel" style="margin-bottom:12px" hidden>
+        <label class="label-field" for="inputCustomModel">Urutan Model Custom (pisahkan dengan koma atau baris baru)</label>
+        <textarea id="inputCustomModel" rows="3" placeholder="groq:openai/gpt-oss-120b, gemini:gemini-3.5-flash-lite, gemini:gemini-2.5-flash"></textarea>
+      </div>
+
+      <div style="margin-bottom:12px">
+        <label class="label-field" for="inputBotAdminIds">ID Admin Grup WhatsApp (Opsional, dari perintah <code>!myid</code>, pisahkan koma)</label>
+        <input id="inputBotAdminIds" type="text" placeholder="contoh: 6281234567890@s.whatsapp.net">
+      </div>
+
+      <div class="daftar-tombol">
+        <button id="simpanAiConfig" class="utama" type="button">Simpan API Key &amp; Model</button>
+      </div>
+
+      <div class="bantuan-bagian" style="margin-top:14px">
+        <h4 style="margin:0 0 6px; font-size:13.5px">Model Aktif &amp; Status Kuota</h4>
+        <pre id="previewModelStatus" style="margin:0; font-size:12px; white-space:pre-wrap; background:var(--code-bg); padding:10px; border-radius:8px">Memuat...</pre>
+      </div>
     </section>
 
     <!-- PANEL 2: GRUP TARGET -->
@@ -847,6 +925,30 @@
       </div>
 
       <div class="bantuan-bagian" style="margin-top:12px">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px">
+          <div>
+            <h3 style="margin-bottom:2px">Log Sistem &amp; Error</h3>
+            <div id="ringkasanLogStatus" class="bantuan">Menampilkan log aktivitas dan error server secara real-time.</div>
+          </div>
+          <div class="daftar-tombol" style="margin:0">
+            <button id="muatUlangLog" type="button">Muat Ulang Log</button>
+            <button id="bersihkanLog" class="hapus" type="button">Bersihkan</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <select id="filterLevelLog" style="width:auto; min-width:140px">
+            <option value="all">Semua Level</option>
+            <option value="issues">Error &amp; Peringatan</option>
+            <option value="error">Error Saja</option>
+            <option value="warn">Peringatan (Warn)</option>
+            <option value="info">Info</option>
+          </select>
+          <input id="cariLogInput" type="search" placeholder="Filter pesan log..." style="flex:1; min-width:180px">
+        </div>
+        <div id="daftarLogAdmin" class="log-list"></div>
+      </div>
+
+      <div class="bantuan-bagian" style="margin-top:12px">
         <h3 style="margin-bottom:6px">Arsip &amp; Pencarian Riwayat Chat</h3>
         <div id="ringkasanArsipBox" class="shalat-result" style="margin-top:0; margin-bottom:10px" hidden></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap">
@@ -856,6 +958,18 @@
         <div id="hasilArsipStatus" class="bantuan" style="margin-top:6px"></div>
         <div id="hasilArsipList" class="arsip-list"></div>
       </div>
+    </section>
+
+    <!-- PANEL 7: MANAJEMEN USER (KHUSUS ADMIN) -->
+    <section id="panelAdminUsers" class="pengaturan-bagian" aria-labelledby="judulAdminUsers" hidden>
+      <div class="kepala-kartu" style="align-items:center; flex-wrap:wrap; margin-bottom:10px">
+        <div>
+          <h3 id="judulAdminUsers" style="margin-bottom:2px">Manajemen Pengguna &amp; Persetujuan</h3>
+          <p class="bantuan">Setujui pendaftaran user baru, pantau status koneksi WhatsApp masing-masing user, atau nonaktifkan akun.</p>
+        </div>
+        <button id="muatUlangUsers" type="button">Muat Ulang</button>
+      </div>
+      <div id="daftarUserAdmin" style="display:grid; gap:10px"></div>
     </section>
   </dialog>
 
@@ -976,6 +1090,10 @@
       ...options,
       headers: { 'content-type': 'application/json', ...(options.headers || {}) }
     });
+    if (response.status === 401) {
+      window.location.href = '/login';
+      throw new Error('Sesi berakhir. Silakan login kembali.');
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Permintaan gagal.');
     return data;
@@ -1568,15 +1686,17 @@
         ? `${accountName(selAccount)}${selAccount.id === connection.activeAccountId ? ' • aktif' : ''}` : 'Belum ada akun';
 
       const statusMap = {
+        idle: 'WhatsApp belum dihubungkan. Klik "Hubungkan WhatsApp" untuk menampilkan QR.',
         connecting: 'Sedang menghubungkan ke WhatsApp...',
         qr: 'Pindai QR dengan WhatsApp: Perangkat Tertaut → Tautkan Perangkat.',
         ready: `WhatsApp terhubung${connection.phone ? ` (+${connection.phone})` : ''}.`,
         disconnected: 'WhatsApp terputus. Hubungkan kembali.',
-        error: 'Autentikasi gagal. Periksa sesi di terminal.'
+        error: 'Autentikasi gagal. Coba hubungkan ulang.'
       };
       document.querySelector('#connectionStatus').textContent = statusMap[connection.status] || 'Status tidak diketahui.';
       document.querySelector('#connectionInstructions').textContent = connection.status === 'qr'
         ? 'QR diperbarui otomatis jika kode pairing kedaluwarsa.' : '';
+      document.querySelector('#hubungkanWa').hidden = !['idle', 'disconnected', 'error'].includes(connection.status);
 
       const qrEl = document.querySelector('#connectionQr');
       const nextQr = connection.status === 'qr' ? connection.qrDataUrl : null;
@@ -1624,25 +1744,38 @@
     }
   }
 
+  let currentUser = null;
+
   function showSettingsMenu(menu) {
+    const isAdmin = currentUser?.role === 'admin';
+    if (!isAdmin && (menu === 'server' || menu === 'users')) menu = 'wa';
     document.querySelector('#panelWaBot').hidden = menu !== 'wa';
     document.querySelector('#panelGrupBot').hidden = menu !== 'groups';
+    document.querySelector('#panelAiConfig').hidden = menu !== 'aiconfig';
     document.querySelector('#panelZonaWaktu').hidden = menu !== 'zone';
     document.querySelector('#panelGayaAi').hidden = menu !== 'style';
     document.querySelector('#panelBackup').hidden = menu !== 'backup';
     document.querySelector('#panelServerArsip').hidden = menu !== 'server';
+    document.querySelector('#panelAdminUsers').hidden = menu !== 'users';
     document.querySelector('#menuWaBot').classList.toggle('terpilih', menu === 'wa');
     document.querySelector('#menuGrupBot').classList.toggle('terpilih', menu === 'groups');
+    document.querySelector('#menuAiConfig').classList.toggle('terpilih', menu === 'aiconfig');
     document.querySelector('#menuZonaWaktu').classList.toggle('terpilih', menu === 'zone');
     document.querySelector('#menuGayaAi').classList.toggle('terpilih', menu === 'style');
     document.querySelector('#menuBackup').classList.toggle('terpilih', menu === 'backup');
     document.querySelector('#menuServerArsip').classList.toggle('terpilih', menu === 'server');
+    document.querySelector('#menuAdminUsers').classList.toggle('terpilih', menu === 'users');
     settingsNotice('');
     if (menu === 'groups') void loadGroupSettings();
+    if (menu === 'aiconfig') void loadAiConfigSettings();
     if (menu === 'style') void loadAiStyleSettings();
-    if (menu === 'server') {
+    if (menu === 'server' && isAdmin) {
       void loadSystemStatus();
+      void loadAdminLogs();
       void searchChatArchive('');
+    }
+    if (menu === 'users' && isAdmin) {
+      void loadAdminUsers();
     }
     if (menu === 'zone' && prayerSettings) {
       document.querySelector('#shalatNegara').value = prayerSettings.country;
@@ -1708,10 +1841,217 @@
 
   document.querySelector('#menuWaBot').addEventListener('click', () => showSettingsMenu('wa'));
   document.querySelector('#menuGrupBot').addEventListener('click', () => showSettingsMenu('groups'));
+  document.querySelector('#menuAiConfig').addEventListener('click', () => showSettingsMenu('aiconfig'));
   document.querySelector('#menuZonaWaktu').addEventListener('click', () => showSettingsMenu('zone'));
   document.querySelector('#menuGayaAi').addEventListener('click', () => showSettingsMenu('style'));
   document.querySelector('#menuBackup').addEventListener('click', () => showSettingsMenu('backup'));
   document.querySelector('#menuServerArsip').addEventListener('click', () => showSettingsMenu('server'));
+  document.querySelector('#menuAdminUsers').addEventListener('click', () => showSettingsMenu('users'));
+
+  document.querySelector('#hubungkanWa').addEventListener('click', () => {
+    void runAccountAction('/api/settings/whatsapp/connect', {}, 'Menghubungkan WhatsApp...');
+  });
+  document.querySelector('#bukaAiConfigCepat').addEventListener('click', () => {
+    document.querySelector('#dialogPengaturan').showModal();
+    showSettingsMenu('aiconfig');
+  });
+  document.querySelector('#tombolLogout').addEventListener('click', async () => {
+    try { await callApi('/api/auth/logout', { method: 'POST', body: JSON.stringify({}) }); } catch {}
+    window.location.href = '/login';
+  });
+
+  // ===== API KEY & MODEL AI PER USER =====
+  async function loadAiConfigSettings() {
+    try {
+      const cfg = await callApi('/api/settings/ai-config');
+      document.querySelector('#bannerApiKey').hidden = cfg.hasUsableKey === true;
+      document.querySelector('#statusGroqKey').textContent = cfg.hasOwnGroqKey
+        ? `(Tersimpan: ${cfg.groqKeyMasked})`
+        : cfg.usingEnvFallback?.groq ? '(Memakai .env server)' : '(Belum diisi)';
+      document.querySelector('#statusGeminiKey').textContent = cfg.hasOwnGeminiKey
+        ? `(Tersimpan: ${cfg.geminiKeyMasked})`
+        : cfg.usingEnvFallback?.gemini ? '(Memakai .env server)' : '(Belum diisi)';
+      document.querySelector('#statusOpenAiKey').textContent = cfg.hasOwnOpenAiKey
+        ? `(Tersimpan: ${cfg.openaiKeyMasked})`
+        : cfg.usingEnvFallback?.openai ? '(Memakai .env server)' : '(Belum diisi)';
+      document.querySelector('#hapusGroqKey').hidden = !cfg.hasOwnGroqKey;
+      document.querySelector('#hapusGeminiKey').hidden = !cfg.hasOwnGeminiKey;
+      document.querySelector('#hapusOpenAiKey').hidden = !cfg.hasOwnOpenAiKey;
+      document.querySelector('#pilihModeModel').value = cfg.modelMode === 'custom' ? 'custom' : 'auto';
+      document.querySelector('#wrapCustomModel').hidden = cfg.modelMode !== 'custom';
+      document.querySelector('#inputCustomModel').value = cfg.customModelOrder || '';
+      document.querySelector('#inputBotAdminIds').value = cfg.botAdminIds || '';
+      document.querySelector('#previewModelStatus').textContent = cfg.modelStatus || 'Belum ada model aktif.';
+    } catch (err) {
+      settingsNotice(err.message, true);
+    }
+  }
+
+  document.querySelector('#pilihModeModel').addEventListener('change', event => {
+    document.querySelector('#wrapCustomModel').hidden = event.target.value !== 'custom';
+  });
+
+  async function saveAiConfigPayload(payload, successMsg) {
+    try {
+      await callApi('/api/settings/ai-config', { method: 'PUT', body: JSON.stringify(payload) });
+      document.querySelector('#inputGroqKey').value = '';
+      document.querySelector('#inputGeminiKey').value = '';
+      document.querySelector('#inputOpenAiKey').value = '';
+      await loadAiConfigSettings();
+      settingsNotice(successMsg);
+    } catch (err) {
+      settingsNotice(err.message, true);
+    }
+  }
+
+  document.querySelector('#simpanAiConfig').addEventListener('click', () => {
+    void saveAiConfigPayload({
+      groqApiKey: document.querySelector('#inputGroqKey').value.trim(),
+      geminiApiKey: document.querySelector('#inputGeminiKey').value.trim(),
+      openaiApiKey: document.querySelector('#inputOpenAiKey').value.trim(),
+      modelMode: document.querySelector('#pilihModeModel').value,
+      customModelOrder: document.querySelector('#inputCustomModel').value.trim(),
+      botAdminIds: document.querySelector('#inputBotAdminIds').value.trim()
+    }, 'Pengaturan API Key & Model AI berhasil disimpan.');
+  });
+  document.querySelector('#hapusGroqKey').addEventListener('click', () => {
+    if (confirm('Hapus Groq API Key yang tersimpan?')) void saveAiConfigPayload({ clearGroqKey: true }, 'Groq API Key dihapus.');
+  });
+  document.querySelector('#hapusGeminiKey').addEventListener('click', () => {
+    if (confirm('Hapus Gemini API Key yang tersimpan?')) void saveAiConfigPayload({ clearGeminiKey: true }, 'Gemini API Key dihapus.');
+  });
+  document.querySelector('#hapusOpenAiKey').addEventListener('click', () => {
+    if (confirm('Hapus OpenAI API Key yang tersimpan?')) void saveAiConfigPayload({ clearOpenAiKey: true }, 'OpenAI API Key dihapus.');
+  });
+
+  // ===== MANAJEMEN USER (KHUSUS ADMIN) =====
+  function updatePendingBadges(count) {
+    const num = Number(count || 0);
+    for (const id of ['#badgePendingHeader', '#badgePendingTab']) {
+      const el = document.querySelector(id);
+      if (!el) continue;
+      el.hidden = num <= 0;
+      el.textContent = String(num);
+    }
+  }
+
+  async function loadAdminUsers() {
+    if (currentUser?.role !== 'admin') return;
+    const container = document.querySelector('#daftarUserAdmin');
+    container.textContent = 'Memuat daftar pengguna...';
+    try {
+      const data = await callApi('/api/admin/users');
+      updatePendingBadges(data.pendingCount || 0);
+      container.replaceChildren();
+      const statusLabelMap = {
+        pending: 'Menunggu Konfirmasi',
+        approved: 'Aktif',
+        rejected: 'Ditolak',
+        disabled: 'Dinonaktifkan'
+      };
+      for (const u of data.users || []) {
+        const card = document.createElement('div');
+        card.className = 'kartu';
+        card.style.marginBottom = '0';
+        const top = document.createElement('div');
+        top.style.display = 'flex';
+        top.style.justifyContent = 'space-between';
+        top.style.alignItems = 'center';
+        top.style.gap = '8px';
+        top.style.flexWrap = 'wrap';
+
+        const info = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = `${u.displayName} (@${u.username})`;
+        const meta = document.createElement('div');
+        meta.className = 'bantuan';
+        const botInfo = u.bot
+          ? ` · WA: ${u.bot.connectionStatus}${u.bot.phone ? ` (+${u.bot.phone})` : ''} · API Key: ${u.bot.hasApiKey ? 'ada' : 'belum'}`
+          : '';
+        meta.textContent = `Peran: ${u.role === 'admin' ? 'Admin' : 'User'} · Status: ${statusLabelMap[u.status] || u.status}${botInfo}`;
+        info.append(title, meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'daftar-tombol';
+        actions.style.margin = '0';
+        if (u.role !== 'admin') {
+          if (u.status === 'pending' || u.status === 'rejected') {
+            const approveBtn = document.createElement('button');
+            approveBtn.type = 'button';
+            approveBtn.className = 'utama';
+            approveBtn.textContent = 'Setujui';
+            approveBtn.addEventListener('click', async () => {
+              await callApi(`/api/admin/users/${u.id}/approve`, { method: 'POST', body: JSON.stringify({}) });
+              settingsNotice(`Akun @${u.username} disetujui.`);
+              await loadAdminUsers();
+            });
+            actions.append(approveBtn);
+          }
+          if (u.status === 'pending') {
+            const rejectBtn = document.createElement('button');
+            rejectBtn.type = 'button';
+            rejectBtn.className = 'hapus';
+            rejectBtn.textContent = 'Tolak';
+            rejectBtn.addEventListener('click', async () => {
+              await callApi(`/api/admin/users/${u.id}/reject`, { method: 'POST', body: JSON.stringify({}) });
+              settingsNotice(`Pendaftaran @${u.username} ditolak.`);
+              await loadAdminUsers();
+            });
+            actions.append(rejectBtn);
+          }
+          if (u.status === 'approved' || u.status === 'disabled') {
+            const toggleBtn = document.createElement('button');
+            toggleBtn.type = 'button';
+            toggleBtn.textContent = u.status === 'disabled' ? 'Aktifkan' : 'Nonaktifkan';
+            toggleBtn.addEventListener('click', async () => {
+              await callApi(`/api/admin/users/${u.id}/toggle-disable`, {
+                method: 'POST',
+                body: JSON.stringify({ disabled: u.status !== 'disabled' })
+              });
+              settingsNotice(`Status @${u.username} diperbarui.`);
+              await loadAdminUsers();
+            });
+            actions.append(toggleBtn);
+          }
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'hapus';
+          delBtn.textContent = 'Hapus';
+          delBtn.addEventListener('click', async () => {
+            if (!confirm(`Hapus permanen akun @${u.username} beserta semua data & sesi WA-nya?`)) return;
+            await callApi(`/api/admin/users/${u.id}`, { method: 'DELETE' });
+            settingsNotice(`Akun @${u.username} dihapus.`);
+            await loadAdminUsers();
+          });
+          actions.append(delBtn);
+        }
+        top.append(info, actions);
+        card.append(top);
+        container.append(card);
+      }
+    } catch (err) {
+      container.textContent = err.message;
+    }
+  }
+
+  document.querySelector('#muatUlangUsers').addEventListener('click', () => { void loadAdminUsers(); });
+
+  async function loadCurrentUser() {
+    try {
+      const data = await callApi('/api/me');
+      currentUser = data.user;
+      const isAdmin = currentUser?.role === 'admin';
+      const pill = document.querySelector('#userPill');
+      pill.hidden = false;
+      pill.textContent = `${currentUser.displayName} (${isAdmin ? 'Admin' : 'User'})`;
+      for (const el of document.querySelectorAll('[data-admin-only]')) {
+        el.hidden = !isAdmin;
+      }
+      if (isAdmin) updatePendingBadges(data.pendingUsersCount || 0);
+    } catch {
+      /* Jika 401 sudah redirect ke /login */
+    }
+  }
 
   function formatBytes(bytes) {
     const value = Number(bytes || 0);
@@ -1815,8 +2155,71 @@
     }
   }
 
+  async function loadAdminLogs() {
+    if (currentUser?.role !== 'admin') return;
+    const level = document.querySelector('#filterLevelLog').value || 'all';
+    const q = document.querySelector('#cariLogInput').value.trim();
+    const listEl = document.querySelector('#daftarLogAdmin');
+    const summaryEl = document.querySelector('#ringkasanLogStatus');
+    try {
+      const data = await callApi(`/api/admin/logs?level=${encodeURIComponent(level)}&q=${encodeURIComponent(q)}&limit=150`);
+      summaryEl.textContent = `Total tersimpan: ${data.total} log · Error: ${data.errorCount} · Peringatan: ${data.warnCount}`;
+      listEl.replaceChildren();
+      if (!data.logs?.length) {
+        const empty = document.createElement('div');
+        empty.className = 'bantuan';
+        empty.style.padding = '8px 2px';
+        empty.textContent = 'Belum ada log yang cocok dengan filter.';
+        listEl.append(empty);
+        return;
+      }
+      for (const entry of data.logs) {
+        const card = document.createElement('div');
+        card.className = `log-item ${entry.level}`;
+        const meta = document.createElement('div');
+        meta.className = 'log-meta';
+        const badge = document.createElement('span');
+        badge.className = 'log-badge';
+        badge.textContent = entry.level;
+        const time = document.createElement('span');
+        time.textContent = new Date(entry.timestamp).toLocaleString('id-ID', {
+          timeZone: botTimezone,
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+        meta.append(badge, time);
+        const msg = document.createElement('div');
+        msg.className = 'log-msg';
+        msg.textContent = entry.message;
+        card.append(meta, msg);
+        listEl.append(card);
+      }
+    } catch (err) {
+      summaryEl.textContent = err.message;
+    }
+  }
+
+  document.querySelector('#muatUlangLog').addEventListener('click', () => { void loadAdminLogs(); });
+  document.querySelector('#filterLevelLog').addEventListener('change', () => { void loadAdminLogs(); });
+  document.querySelector('#cariLogInput').addEventListener('input', () => { void loadAdminLogs(); });
+  document.querySelector('#bersihkanLog').addEventListener('click', async () => {
+    if (!confirm('Bersihkan semua log di layar server?')) return;
+    try {
+      await callApi('/api/admin/logs/clear', { method: 'POST', body: JSON.stringify({}) });
+      await loadAdminLogs();
+      settingsNotice('Log server dibersihkan.');
+    } catch (err) {
+      settingsNotice(err.message, true);
+    }
+  });
+
   document.querySelector('#muatUlangServer').addEventListener('click', () => {
     void loadSystemStatus();
+    void loadAdminLogs();
     void searchChatArchive(document.querySelector('#cariArsipInput').value.trim());
   });
   document.querySelector('#tombolBackupSekarang').addEventListener('click', async () => {
@@ -2160,6 +2563,8 @@
   syncThemeUi();
 
   // INISIALISASI
+  void loadCurrentUser();
+  void loadAiConfigSettings();
   void loadReminders();
   void loadPrayerSettings();
   void loadConnectionStatus();
